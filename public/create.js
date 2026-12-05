@@ -1,0 +1,614 @@
+
+'use strict';
+// Create flow: choose Post / Story / Reel, then Text / Photo / Video. Uploads go browser -> Supabase via signed URL.
+(function () {
+  const { h, icon, toast } = TC;
+  const BGS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
+  const COLORS = ['#ffffff', '#111827', '#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c'];
+
+  TC.compose = (start) => {
+    const cfg = {
+      type: start || null,
+      fmt: null,
+      file: null,
+      bg: 'g1',
+      textColor: '#ffffff',
+      fontSize: 28,
+      audience: 'everyone',
+      music: null
+    };
+
+    const body = h('div', {});
+    const m = TC.modal('Create', body);
+    let previewAudio = null;
+
+    const stopPreview = () => {
+      if (previewAudio) {
+        previewAudio.pause();
+        previewAudio.src = '';
+        previewAudio = null;
+      }
+    };
+
+    const close0 = m.close;
+    m.close = () => {
+      stopPreview();
+      close0();
+    };
+
+    const card = (ic, t, sub, fn, dis) =>
+      h(
+        'button',
+        { class: 'ccard', disabled: !!dis, onclick: fn },
+        icon(ic),
+        h('b', {}, t),
+        h('span', { class: 'muted small' }, sub)
+      );
+
+    function stepType() {
+      body.replaceChildren(
+        h('p', { class: 'muted small', style: 'margin-top:0' }, 'What do you want to share?'),
+        h(
+          'div',
+          { class: 'cgrid' },
+          card('edit', 'Post', 'Text, photo or video on your profile & feed', () => {
+            cfg.type = 'post';
+            stepFmt();
+          }),
+          card('plus', 'Story', 'Disappears after 24 hours', () => {
+            if (TC.storyStudio) {
+              m.close();
+              TC.storyStudio();
+              return;
+            }
+            cfg.type = 'story';
+            stepFmt();
+          }),
+          card('film', 'Reel', 'Short vertical video', () => {
+            cfg.type = 'reel';
+            cfg.fmt = 'video';
+            stepEdit();
+          })
+        )
+      );
+    }
+
+    function stepFmt() {
+      body.replaceChildren(
+        h('button', { class: 'backbtn', onclick: stepType }, icon('back'), 'Back'),
+        h('p', { class: 'muted small' }, 'Post format'),
+        h(
+          'div',
+          { class: 'cgrid' },
+          card('type', 'Text', 'Write with custom background and text colours', () => {
+            cfg.fmt = 'text';
+            stepEdit();
+          }),
+          card('image', 'Photo', 'From your gallery or camera', () => {
+            cfg.fmt = 'image';
+            stepEdit();
+          }),
+          card('video', 'Video', 'Up to 50 MB', () => {
+            cfg.fmt = 'video';
+            stepEdit();
+          })
+        )
+      );
+    }
+
+    async function stepEdit() {
+      const conf = await TC.config();
+      const needMedia = cfg.fmt !== 'text';
+      const isStyledText = cfg.type === 'post' && cfg.fmt === 'text';
+
+      // FIX: Declare paintPreview before creating any control that references it.
+      // This prevents the "Cannot access 'paintPreview' before initialization" error.
+      let paintPreview = () => {};
+
+      const ta = h('textarea', {
+        class: 'input',
+        maxlength: 2000,
+        style: 'min-height:' + (cfg.fmt === 'text' ? 130 : 90) + 'px',
+        placeholder: cfg.fmt === 'text' ? "What's on your mind?" : 'Add a caption (optional)',
+        'aria-label': 'Text',
+        oninput: () => paintPreview()
+      });
+
+      const prev = h('div', { class: 'cprev' });
+      const err = h('div', { class: 'err', role: 'alert' });
+      const prog = TC.progress('Uploading…');
+      prog.el.hidden = true;
+
+      // Assign the real preview function after the required elements exist.
+      paintPreview = () => {
+        if (cfg.fmt === 'text' && cfg.type === 'post') {
+          prev.className = 'cprev tc-post-text-preview ' + (cfg.bg[0] === '#' ? '' : cfg.bg);
+          prev.style.background = cfg.bg[0] === '#' ? cfg.bg : '';
+          prev.style.color = cfg.textColor;
+          prev.style.fontSize = cfg.fontSize + 'px';
+          prev.textContent = ta.value || 'Your text post preview';
+          prev.hidden = false;
+        }
+      };
+
+      const pick = async () => {
+        const f = await TC.pickFile(
+          cfg.fmt === 'image'
+            ? 'image/jpeg,image/png,image/webp'
+            : 'video/mp4,video/webm,video/quicktime'
+        );
+
+        if (!f) return;
+
+        if (cfg.fmt === 'video' && f.size > 50 * 1048576) {
+          err.textContent = 'That video is over 50 MB. Choose a shorter or smaller one.';
+          return;
+        }
+
+        err.textContent = '';
+        cfg.file = f;
+
+        const u = URL.createObjectURL(f);
+        prev.className = 'cprev';
+        prev.style.cssText = '';
+        prev.replaceChildren(
+          cfg.fmt === 'image'
+            ? h('img', { src: u, alt: 'Preview' })
+            : h('video', { src: u, controls: true, playsinline: true, muted: true })
+        );
+      };
+
+      const bgRow = isStyledText
+        ? h(
+            'div',
+            { class: 'bgrow' },
+            BGS.map((b) =>
+              h('button', {
+                type: 'button',
+                class: 'bgdot ' + b + (b === cfg.bg ? ' on' : ''),
+                'aria-label': 'Background ' + b,
+                onclick: () => {
+                  cfg.bg = b;
+                  bgRow.querySelectorAll('.bgdot').forEach((x) =>
+                    x.classList.toggle('on', x.classList.contains(b))
+                  );
+                  paintPreview();
+                }
+              })
+            )
+          )
+        : null;
+
+      const bgColor = isStyledText
+        ? h('input', {
+            type: 'color',
+            class: 'ss-color',
+            value: '#6d5dfc',
+            'aria-label': 'Custom background colour',
+            oninput: (e) => {
+              cfg.bg = e.target.value;
+              bgRow.querySelectorAll('.bgdot').forEach((x) => x.classList.remove('on'));
+              paintPreview();
+            }
+          })
+        : null;
+
+      const textColors = isStyledText
+        ? h(
+            'div',
+            { class: 'bgrow' },
+            COLORS.map((c) =>
+              h('button', {
+                type: 'button',
+                class: 'bgdot' + (cfg.textColor === c ? ' on' : ''),
+                style: 'background:' + c + ';border:1px solid #888',
+                'aria-label': 'Text colour ' + c,
+                onclick: () => {
+                  cfg.textColor = c;
+                  textColors.querySelectorAll('.bgdot').forEach((x) =>
+                    x.classList.toggle(
+                      'on',
+                      x.style.backgroundColor === c ||
+                      x.getAttribute('aria-label') === 'Text colour ' + c
+                    )
+                  );
+                  paintPreview();
+                }
+              })
+            )
+          )
+        : null;
+
+      const customTextColor = isStyledText
+        ? h('input', {
+            type: 'color',
+            class: 'ss-color',
+            value: cfg.textColor,
+            'aria-label': 'Custom text colour',
+            oninput: (e) => {
+              cfg.textColor = e.target.value;
+              paintPreview();
+            }
+          })
+        : null;
+
+      const fontSize = isStyledText
+        ? h('input', {
+            type: 'range',
+            min: 18,
+            max: 48,
+            value: cfg.fontSize,
+            'aria-label': 'Text size',
+            oninput: (e) => {
+              cfg.fontSize = Number(e.target.value);
+              paintPreview();
+            }
+          })
+        : null;
+
+      const musicBox = h('div', { class: 'ss-music' });
+
+      function paintMusic() {
+        musicBox.replaceChildren(
+          cfg.music
+            ? h(
+                'div',
+                { class: 'ss-chip' },
+                h(
+                  'span',
+                  { class: 'grow' },
+                  '♪ ' + cfg.music.title + (cfg.music.artist ? ' · ' + cfg.music.artist : '')
+                ),
+                h(
+                  'button',
+                  {
+                    class: 'btn sm',
+                    type: 'button',
+                    onclick: () => {
+                      cfg.music = null;
+                      stopPreview();
+                      paintMusic();
+                    }
+                  },
+                  'Remove'
+                )
+              )
+            : h(
+                'button',
+                {
+                  class: 'btn',
+                  type: 'button',
+                  onclick: openMusic
+                },
+                '♪ Add music (optional)'
+              )
+        );
+      }
+
+      function openMusic() {
+        const q = h('input', {
+          class: 'input',
+          placeholder: 'Search songs or artists…',
+          'aria-label': 'Search music',
+          type: 'search'
+        });
+
+        const res = h('div', { class: 'ss-results' });
+        let tmr;
+        let playingId = null;
+
+        const mm = TC.modal('Add music', h('div', {}, q, res));
+        const mc = mm.close;
+
+        mm.close = () => {
+          stopPreview();
+          mc();
+        };
+
+        const say = (t) => res.replaceChildren(
+          h('p', { class: 'muted small' }, t)
+        );
+
+        async function search() {
+          say('Searching…');
+
+          try {
+            const r = await TC.api.get(
+              '/api/music/search?q=' + encodeURIComponent(q.value.trim())
+            );
+
+            if (!r.configured) {
+              return say(
+                'Music search is not configured. The administrator needs to add JAMENDO_CLIENT_ID. You can still publish without music.'
+              );
+            }
+
+            if (!r.tracks.length) return say('No songs found.');
+
+            res.replaceChildren(
+              ...r.tracks.map((t) => {
+                const play = h(
+                  'button',
+                  {
+                    class: 'icon-btn ss-play',
+                    type: 'button',
+                    'aria-label': 'Preview ' + t.title,
+                    onclick: () => {
+                      if (playingId === t.id) {
+                        stopPreview();
+                        playingId = null;
+                        play.textContent = '▶';
+                        return;
+                      }
+
+                      stopPreview();
+
+                      res.querySelectorAll('.ss-play').forEach((x) => {
+                        x.textContent = '▶';
+                      });
+
+                      previewAudio = new Audio(t.url);
+                      previewAudio.play().catch(() =>
+                        toast('Tap again to play the preview')
+                      );
+
+                      previewAudio.onended = () => {
+                        play.textContent = '▶';
+                        playingId = null;
+                      };
+
+                      playingId = t.id;
+                      play.textContent = '⏸';
+                    }
+                  },
+                  '▶'
+                );
+
+                return h(
+                  'div',
+                  { class: 'conv' },
+                  play,
+                  h(
+                    'div',
+                    { class: 'meta' },
+                    h('div', { class: 'nm', 'data-notranslate': '' }, t.title),
+                    h(
+                      'div',
+                      { class: 'pv', 'data-notranslate': '' },
+                      t.artist +
+                      (t.duration
+                        ? ' · ' +
+                          Math.floor(t.duration / 60) +
+                          ':' +
+                          String(t.duration % 60).padStart(2, '0')
+                        : '')
+                    )
+                  ),
+                  h(
+                    'button',
+                    {
+                      class: 'btn primary sm',
+                      type: 'button',
+                      onclick: () => {
+                        stopPreview();
+                        cfg.music = {
+                          url: t.url,
+                          title: t.title,
+                          artist: t.artist
+                        };
+                        mm.close();
+                        paintMusic();
+                      }
+                    },
+                    'Use'
+                  )
+                );
+              })
+            );
+          } catch (e) {
+            say(e.message || 'Music search failed.');
+          }
+        }
+
+        const g = setInterval(() => {
+          if (!res.isConnected) {
+            stopPreview();
+            clearInterval(g);
+          }
+        }, 400);
+
+        q.addEventListener('input', () => {
+          clearTimeout(tmr);
+          tmr = setTimeout(search, 450);
+        });
+
+        search();
+        setTimeout(() => q.focus(), 50);
+      }
+
+      const go = h(
+        'button',
+        {
+          class: 'btn primary',
+          onclick: async () => {
+            err.textContent = '';
+            go.disabled = true;
+
+            try {
+              let media = null;
+
+              if (needMedia) {
+                if (!cfg.file) {
+                  throw new Error(
+                    'Choose a ' + (cfg.fmt === 'image' ? 'photo' : 'video') + ' first.'
+                  );
+                }
+
+                prog.el.hidden = false;
+                media = await TC.upload(cfg.file, cfg.fmt, prog.set);
+              }
+
+              if (cfg.type === 'post') {
+                const payload = {
+                  body: ta.value,
+                  media_id: media && media.media_id
+                };
+
+                if (isStyledText) {
+                  Object.assign(payload, {
+                    post_bg: cfg.bg,
+                    text_color: cfg.textColor,
+                    font_size: cfg.fontSize
+                  });
+                }
+
+                if (cfg.music && cfg.fmt !== 'video') {
+                  Object.assign(payload, {
+                    music_url: cfg.music.url,
+                    music_title: cfg.music.title,
+                    music_artist: cfg.music.artist
+                  });
+                }
+
+                const r = await TC.api.post('/api/posts', payload);
+                document.dispatchEvent(
+                  new CustomEvent('tc:posted', { detail: r.post })
+                );
+                toast('Posted');
+              } else if (cfg.type === 'reel') {
+                const r = await TC.api.post('/api/posts', {
+                  body: ta.value,
+                  media_id: media.media_id,
+                  is_reel: true
+                });
+
+                document.dispatchEvent(
+                  new CustomEvent('tc:posted', { detail: r.post })
+                );
+                toast('Reel published');
+              } else {
+                await TC.api.post('/api/stories', {
+                  caption: ta.value,
+                  media_id: media && media.media_id,
+                  bg: cfg.bg,
+                  audience: cfg.audience
+                });
+
+                document.dispatchEvent(new CustomEvent('tc:story'));
+                toast('Story shared');
+              }
+
+              m.close();
+            } catch (x) {
+              err.textContent = x.message;
+              go.disabled = false;
+              prog.el.hidden = true;
+            }
+          }
+        },
+        cfg.type === 'story'
+          ? 'Share story'
+          : cfg.type === 'reel'
+            ? 'Publish reel'
+            : 'Post'
+      );
+
+      body.replaceChildren(
+        h(
+          'button',
+          {
+            class: 'backbtn',
+            onclick: () => (cfg.type === 'reel' ? stepType() : stepFmt())
+          },
+          icon('back'),
+          'Back'
+        ),
+
+        needMedia && !conf.uploads
+          ? h(
+              'p',
+              { class: 'notice' },
+              'Photo and video uploads need file storage. The administrator has not connected Supabase yet, so only text can be shared right now.'
+            )
+          : null,
+
+        needMedia
+          ? h(
+              'button',
+              { class: 'dropzone', onclick: pick },
+              icon(cfg.fmt === 'image' ? 'image' : 'video'),
+              'Choose ' + (cfg.fmt === 'image' ? 'a photo' : 'a video')
+            )
+          : null,
+
+        prev,
+        ta,
+
+        isStyledText
+          ? h(
+              'div',
+              { class: 'tc-post-style-tools' },
+              h(
+                'label',
+                { class: 'ss-lab' },
+                h('span', {}, 'Background'),
+                bgRow,
+                bgColor
+              ),
+              h(
+                'label',
+                { class: 'ss-lab' },
+                h('span', {}, 'Text colour'),
+                h('div', { class: 'row' }, textColors, customTextColor)
+              ),
+              h(
+                'label',
+                { class: 'ss-lab' },
+                h('span', {}, 'Text size'),
+                fontSize
+              )
+            )
+          : null,
+
+        cfg.type === 'post' && cfg.fmt !== 'video'
+          ? musicBox
+          : null,
+
+        h(
+          'div',
+          { class: 'row', style: 'margin-top:10px' },
+          TC.aiButton
+            ? TC.aiButton(
+                () => ta.value,
+                (v) => {
+                  ta.value = v;
+                  paintPreview();
+                },
+                'caption'
+              )
+            : null,
+          h('div', { class: 'grow' }),
+          go
+        ),
+
+        prog.el,
+        err
+      );
+
+      if (isStyledText) paintPreview();
+
+      if (cfg.type === 'post' && cfg.fmt !== 'video') {
+        paintMusic();
+      }
+    }
+
+    if (cfg.type === 'reel') {
+      cfg.fmt = 'video';
+      stepEdit();
+    } else if (cfg.type) {
+      stepFmt();
+    } else {
+      stepType();
+    }
+  };
+})();

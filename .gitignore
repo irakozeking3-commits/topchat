@@ -1,0 +1,24 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+.env.local
+.env.local.*
+
+# Dependencies
+node_modules/
+
+# Local databases
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Generated files
+coverage/
+dist/
+build/
+
+# Operating system files
+.DS_Store
+Thumbs.db

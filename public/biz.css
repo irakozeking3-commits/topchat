@@ -1,0 +1,10 @@
+.biz-thumb{width:72px;height:72px;border-radius:12px;object-fit:cover;background:#000;flex:none}
+.biz-prog{height:8px;border-radius:5px;background:var(--bg3);overflow:hidden;margin:10px 0}.biz-prog i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--blue))}
+.biz-camp+.biz-camp{margin-top:12px}.biz-meter{margin:8px 0}
+.biz-bal{font-size:34px;font-weight:800;margin:4px 0}
+.biz-quote{background:var(--bg3);border-radius:12px;padding:12px;margin:12px 0}.biz-quote b{font-size:22px}
+.biz-ad .biz-adtxt{padding:6px 2px}.biz-ad .biz-adtxt p{margin:4px 0}.biz-adm{width:100%;max-height:520px;object-fit:contain;display:block}
+.biz-ai{margin-top:12px}
+details.card summary{cursor:pointer;font-weight:700}
+.pill.ok{background:rgba(52,211,153,.18);color:var(--ok)}.pill.bad{background:rgba(248,113,113,.18);color:var(--danger)}
+.tablewrap{overflow-x:auto}
