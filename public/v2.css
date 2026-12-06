@@ -271,7 +271,39 @@ body.drawer-open{overflow:hidden}
 .sg-x{position:absolute;top:4px;right:6px;background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px;padding:6px}
 .sg-panel{display:none}.sg-item{margin:12px 0;gap:10px}.ellip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .btn.done{opacity:.75}
-@media (min-width:1000px){.sg-panel{display:block;position:fixed;top:84px;right:max(16px,calc((100vw - 1320px)/2));width:270px;z-index:5}}
+.home-layout {
+  width: 100%;
+  min-width: 0;
+}
+
+.home-layout > .content {
+  min-width: 0;
+}
+
+@media (min-width:1000px) {
+  .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 640px) 260px;
+    gap: 20px;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 20px 16px 110px;
+    box-sizing: border-box;
+    align-items: start;
+  }
+
+  .home-layout > .content {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sg-panel {
+    display: block;
+    position: static;
+    width: 260px;
+  }
+}
 .progress-track{height:8px;border-radius:99px;background:rgba(127,127,127,.25);overflow:hidden}.progress-track i{display:block;height:100%;background:linear-gradient(90deg,#8b5cf6,#38bdf8);border-radius:99px}
 
 /* ---- creator dashboard ---- */
@@ -351,7 +383,7 @@ body.drawer-open{overflow:hidden}
 @media(max-width:699px){.post.v2>.hd,.post.v2>.cap,.post.v2>.viewall,.post.v2>.body-wrap{margin-left:12px;margin-right:12px}.post.v2 .pmedia{border-radius:0}}
 .post.v2.isrepost{border-left:0}
 .post.v2 .acts{margin-left:-10px}
-@media (min-width:1000px){body:has(.sg-panel) .main{margin-right:300px}}
+
 
 .auth-lang{display:flex;justify-content:flex-end;margin:-4px 0 6px}.auth-lang .lang-btn{font-weight:600}
 body:has(.auth-lang) #lang-fab{display:none}

@@ -165,9 +165,32 @@
     more.onclick = () => load(false);
     const onPosted = (e) => { list.querySelector('.empty') && list.replaceChildren(); list.prepend(postCard(e.detail)); };
     document.addEventListener('tc:posted', onPosted);
-    main.append(wrap(TC.storyTray ? TC.storyTray() : null, h('div', { class: 'card row', style: 'margin-bottom:14px' }, avatar(state.me), h('button', { class: 'input', style: 'text-align:left;color:var(--muted)', onclick: () => TC.compose() }, "What's on your mind?")), tabs, help, list, more));
-    const sgp = TC.suggestionPanel ? TC.suggestionPanel() : null; if (sgp) document.body.append(sgp);
-    load(true); return () => { document.removeEventListener('tc:posted', onPosted); sgp && sgp.remove(); };
+    const feedContent = wrap(
+  TC.storyTray ? TC.storyTray() : null,
+  h('div', { class: 'card row', style: 'margin-bottom:14px' },
+    avatar(state.me),
+    h('button', {
+      class: 'input',
+      style: 'text-align:left;color:var(--muted)',
+      onclick: () => TC.compose()
+    }, "What's on your mind?")
+  ),
+  tabs,
+  help,
+  list,
+  more
+);
+
+const sgp = TC.suggestionPanel ? TC.suggestionPanel() : null;
+const homeLayout = h('div', { class: 'home-layout' }, feedContent, sgp);
+
+main.append(homeLayout);
+
+load(true);
+return () => {
+  document.removeEventListener('tc:posted', onPosted);
+  sgp && sgp.remove();
+};
   });
   page(/^\/explore$/, { auth: true, title: 'Explore' }, async (main) => {
     const box = wrap(h('h2', {}, 'Explore'), skeleton(2)); main.append(box);
