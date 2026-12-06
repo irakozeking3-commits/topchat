@@ -1,4 +1,5 @@
 'use strict';
+require('./lib/supabase-env');
 // TopChat server — zero runtime dependencies (Node >= 22.13: node:sqlite, node:crypto, node:http).
 // Load the project .env before importing lib/db: the database driver is selected at require-time.
 // `npm start` already supplies --env-file-if-exists; this also makes direct `node server.js` safe.
