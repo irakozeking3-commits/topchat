@@ -844,4 +844,11 @@ if (require.main === module) {
   const stop = (sig) => { if (closing) return; closing = true; console.log(`[topchat] ${sig} received, shutting down`); server.close(() => { try { db.close(); } catch {} process.exit(0); }); setTimeout(() => process.exit(0), 8000).unref(); };
   process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
 }
-module.exports = { server, kit };
+function vercelHandler(req, res) {
+  server.emit('request', req, res);
+}
+
+vercelHandler.server = server;
+vercelHandler.kit = kit;
+
+module.exports = vercelHandler;
