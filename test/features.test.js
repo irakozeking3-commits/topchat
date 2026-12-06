@@ -77,6 +77,11 @@ test('posts with media, reels, stories (text + photo), views, replies, privacy o
   const a = await signup('stor_a'); const b = await signup('stor_b');
   const img = await upload(a); const vid = await upload(a, 'video', 'video/mp4', 9000);
   const p = await a.post('/api/posts', { body: 'pic', media_id: img }); assert.equal(p.status, 200); assert.equal(p.data.post.media.kind, 'image');
+  const multi = await a.post('/api/posts', { body: '', items: [{ type: 'text', text: 'Opening slide', bg: 'g2', text_color: '#ffffff', font_size: 30 }, { type: 'media', media_id: img }, { type: 'media', media_id: vid }] });
+  assert.equal(multi.status, 200, JSON.stringify(multi.data)); assert.equal(multi.data.post.items.length, 3); assert.equal(multi.data.post.items[0].text, 'Opening slide'); assert.equal(multi.data.post.items[2].kind, 'video');
+  assert.ok((await b.get('/api/feed?tab=latest')).data.posts.some((x) => x.id === multi.data.post.id), 'carousel is returned to other viewers');
+  const textCarousel = await a.post('/api/posts', { body: '', items: [{ type: 'text', text: 'Text panel one', bg: 'g1' }, { type: 'text', text: 'Text panel two', bg: 'g4' }] });
+  assert.equal(textCarousel.status, 200, JSON.stringify(textCarousel.data)); assert.equal(textCarousel.data.post.items.length, 2); assert.equal(textCarousel.data.post.items[1].text, 'Text panel two');
   const r = await a.post('/api/posts', { body: 'reel', media_id: vid, is_reel: true }); assert.equal(r.status, 200);
   assert.equal((await a.post('/api/posts', { body: 'x', media_id: 99999 })).status, 400);
   assert.ok((await b.get('/api/feed?tab=latest')).data.posts.some((x) => x.id === r.data.post.id), 'reels appear in the home feed');
@@ -91,6 +96,14 @@ test('posts with media, reels, stories (text + photo), views, replies, privacy o
   assert.equal((await b.post(`/api/stories/${list[0].id}/react`, { emoji: '❤️' })).status, 200);
   assert.equal((await b.post(`/api/stories/${list[0].id}/reply`, { body: 'nice!' })).status, 200);
   assert.ok((await b.get(`/api/stories/${list[0].id}/viewers`)).status >= 400, 'only the owner sees viewers');
+  // The story composer publishes a mixed batch as ordered story records; each keeps its own media/text type.
+  await a.post('/api/stories', { caption: 'Text slide one', bg: 'g2' });
+  await a.post('/api/stories', { media_id: vid });
+  await a.post('/api/stories', { caption: 'Text slide two', bg: 'g3' });
+  const mixedStories = (await a.get('/api/stories/user/stor_a')).data.stories;
+  assert.ok(mixedStories.some((x) => x.media_kind === 'video'));
+  assert.ok(mixedStories.some((x) => x.media_kind === 'text' && x.caption === 'Text slide one'));
+  assert.ok(mixedStories.some((x) => x.media_kind === 'text' && x.caption === 'Text slide two'));
   const v = await a.get(`/api/stories/${list[0].id}/viewers`); assert.equal(v.status, 200); assert.equal(v.data.viewers.length, 1);
   assert.equal((await b.del(`/api/stories/${list[0].id}`)).status >= 400, true, 'cannot delete others\' stories');
 });

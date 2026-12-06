@@ -958,7 +958,6 @@ CREATE INDEX IF NOT EXISTS idx_unamehist_old ON username_history(old_username);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub) WHERE google_sub IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status, created_at);
-CREATE INDEX IF NOT EXISTS idx_payments_pending_poll ON payments(last_checked_at, created_at) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_payments_ref ON payments(purpose, ref_id);
 CREATE INDEX IF NOT EXISTS idx_cc_status ON content_copyright(status);
 CREATE INDEX IF NOT EXISTS idx_ce_post ON copyright_events(post_id, id);
@@ -1148,6 +1147,26 @@ BEGIN
   END LOOP;
 END $$;
 
+-- ===== 20261205000000_payment_polling_index.sql =====
+-- Speeds up the payment polling query without indexing completed payments.
+-- Existing payments and payment state are preserved.
+CREATE INDEX IF NOT EXISTS idx_payments_pending_poll
+  ON payments (last_checked_at, created_at)
+  WHERE status = 'pending';
+
+-- ===== 20261205000000_post_text_styles_and_music.sql =====
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS post_bg TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS text_color TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS font_size INTEGER;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS music_url TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS music_title TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS music_artist TEXT;
+
+-- ===== 20261206000000_multi_post_items.sql =====
+-- Multi-item post carousels. Existing single-media posts remain readable through legacy columns.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS post_items JSONB NOT NULL DEFAULT '[]'::jsonb;
+NOTIFY pgrst, 'reload schema';
+
 -- ===== seed.sql =====
 -- TopChat seed data (defaults the app creates on first start). Idempotent.
 INSERT INTO platform_settings (key, value) VALUES ('registration_open', '1') ON CONFLICT DO NOTHING;
@@ -1199,5 +1218,5 @@ INSERT INTO categories (id, slug, name, sort, active, parent_id, icon) VALUES (2
 SELECT setval(pg_get_serial_sequence('categories','id'), COALESCE((SELECT MAX(id) FROM categories),1));
 
 -- ===== record =====
-INSERT INTO tc_sql_migrations(name) VALUES ('20261129000000_runtime_rpc.sql'), ('20261130000000_initial_schema.sql'), ('20261203000000_v1_7_story_music_columns.sql') ON CONFLICT DO NOTHING;
+INSERT INTO tc_sql_migrations(name) VALUES ('20261129000000_runtime_rpc.sql'), ('20261130000000_initial_schema.sql'), ('20261203000000_v1_7_story_music_columns.sql'), ('20261205000000_payment_polling_index.sql'), ('20261205000000_post_text_styles_and_music.sql'), ('20261206000000_multi_post_items.sql') ON CONFLICT DO NOTHING;
 NOTIFY pgrst, 'reload schema';

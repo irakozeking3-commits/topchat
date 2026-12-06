@@ -714,53 +714,38 @@
 
     const viewAll = h('button', { class: 'viewall', type: 'button' }, '');
 
+    const postItems = Array.isArray(p.items) && p.items.length ? p.items : (p.media ? [{ type: 'media', url: p.media.url, kind: p.media.kind }] : (p.body ? [{ type: 'text', text: p.body, bg: p.post_bg, text_color: p.text_color, font_size: p.font_size }] : []));
+    let slideIndex = 0;
     const reelInline = !!(p.media && p.media.kind === 'video' && p.is_reel);
-
-    const mediaBox = p.media
-      ? h('div', {
-          class: 'pmedia' + (reelInline ? ' reel-inline' : '')
-        }, TC.mediaNode(
-          p.media,
-          reelInline
-            ? { alt: p.body || 'Reel', loop: true, controls: false }
-            : { alt: p.body || 'Post media' }
-        ))
-      : null;
-
-    if (p.media && p.media.kind === 'video') {
-      const v = mediaBox.querySelector('video');
-
-      const snd = h('button', {
-        class: 'reel-snd tc-media-sound-toggle',
-        type: 'button',
-        'aria-label': TC.mediaSound.get() ? 'Mute video' : 'Turn sound on'
-      }, TC.mediaSound.get() ? '🔊' : '🔇');
-
-      const paintSnd = () => {
-        snd.textContent = TC.mediaSound.get() ? '🔊' : '🔇';
-        snd.setAttribute(
-          'aria-label',
-          TC.mediaSound.get() ? 'Mute video' : 'Turn sound on'
-        );
-      };
-
-      snd.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const enabled = v.muted;
-        TC.mediaSound.set(enabled);
-        v.muted = !enabled;
-        if (v.paused) v.play().catch(() => {});
-        paintSnd();
-      });
-
-      if (reelInline) {
-        mediaBox.append(h('span', { class: 'reel-tag' }, icon('film'), 'Reel'), snd);
+    const slideStage = h('div', { class: 'pmedia-stage' });
+    const slideCount = postItems.length > 1 ? h('span', { class: 'pmedia-count', 'aria-live': 'polite' }, '1/' + postItems.length) : null;
+    const slidePrev = postItems.length > 1 ? h('button', { class: 'pmedia-nav prev', type: 'button', 'aria-label': 'Previous slide', onclick: () => showSlide(slideIndex - 1) }, '‹') : null;
+    const slideNext = postItems.length > 1 ? h('button', { class: 'pmedia-nav next', type: 'button', 'aria-label': 'Next slide', onclick: () => showSlide(slideIndex + 1) }, '›') : null;
+    function showSlide(next) {
+      slideIndex = (next + postItems.length) % postItems.length;
+      const item = postItems[slideIndex];
+      let node;
+      if (item.type === 'text') {
+        const bg = item.bg || 'g1';
+        node = h('div', { class: 'body-wrap post-text-story ' + (bg.startsWith('#') ? '' : bg), style: `color:${item.text_color || '#ffffff'};font-size:${Math.max(16, Math.min(64, Number(item.font_size) || 28))}px;${bg.startsWith('#') ? 'background:' + bg + ';' : ''}` }, h('div', { class: 'cap-t open' }, item.text || ''));
       } else {
-        mediaBox.append(snd);
+        const media = { url: item.url, kind: item.kind };
+        node = TC.mediaNode(media, { alt: p.body || 'Post media', controls: item.kind === 'video', loop: false, muted: item.kind === 'video' ? !TC.mediaSound.get() : undefined });
+        if (item.kind === 'video') {
+          const video = node.matches && node.matches('video') ? node : node.querySelector('video');
+          if (video) { video.muted = !TC.mediaSound.get(); TC.watchVideo(video, 0.5); }
+        }
       }
-
-      TC.watchVideo(v, reelInline ? 0.6 : 0.5);
+      slideStage.replaceChildren(node);
+      if (slideCount) slideCount.textContent = (slideIndex + 1) + '/' + postItems.length;
+      if (slidePrev) slidePrev.disabled = postItems.length < 2;
+      if (slideNext) slideNext.disabled = postItems.length < 2;
     }
+    if (postItems.length) showSlide(0);
+    const mediaBox = postItems.length
+      ? h('div', { class: 'pmedia' + (reelInline ? ' reel-inline' : '') + (postItems.length > 1 ? ' pmedia-carousel' : '') },
+          slideStage, slidePrev, slideNext, slideCount)
+      : null;
 
     const inline = h('div', { class: 'cmts', hidden: true });
     let inlineLoaded = false;
@@ -781,7 +766,7 @@
     viewAll.onclick = toggleComments;
     upd();
 
-    if (mediaBox && p.media.kind === 'image') {
+    if (mediaBox && postItems[0] && postItems[0].type === 'media' && postItems[0].kind === 'image') {
       let last = 0;
 
       mediaBox.addEventListener('click', () => {

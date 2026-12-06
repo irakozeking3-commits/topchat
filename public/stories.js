@@ -144,7 +144,8 @@
       body.replaceChildren(h('p', { class: 'muted small', style: 'margin-top:0' }, 'Choose a story format'), h('div', { class: 'cgrid' },
         card('type', 'Text', 'Colours, background, size', () => { cfg.fmt = 'text'; edit(); }),
         card('image', 'Photo', 'Add text and music', () => { cfg.fmt = 'image'; edit(); }),
-        card('video', 'Video', 'Mute and add music', () => { cfg.fmt = 'video'; edit(); })));
+        card('video', 'Video', 'Mute and add music', () => { cfg.fmt = 'video'; edit(); }),
+        card('image2', 'Mixed set', 'Photos, videos and a text slide together', () => { cfg.fmt = 'mixed'; edit(); })));
     }
     async function edit() {
       const conf = await TC.config(); const needMedia = cfg.fmt !== 'text';
@@ -153,11 +154,11 @@
       function paint() {
         stage.className = 'ss-stage' + (cfg.fmt === 'text' ? ' ' + (cfg.bg[0] === '#' ? '' : cfg.bg) : ''); stage.style.cssText = cfg.fmt === 'text' ? bgStyle(cfg.bg) : '';
         if (cfg.fmt === 'text') { stage.replaceChildren(h('p', { style: `color:${cfg.color};font-size:${Math.round(cfg.size * 0.62)}px` }, cfg.text || 'Type your story…')); return; }
-        if (!objUrl) { stage.replaceChildren(h('div', { class: 'muted small ss-empty' }, 'Choose a ' + (cfg.fmt === 'image' ? 'photo' : 'video'))); return; }
-        if (cfg.fmt === 'image') stage.replaceChildren(h('div', { class: 'sv-imgwrap' }, h('img', { src: objUrl, alt: 'Preview' }), cfg.ovText ? h('div', { class: 'sv-overlay', style: `top:${cfg.ovY}%;color:${cfg.color};font-size:${Math.round(cfg.size * 0.62)}px` }, cfg.ovText) : null));
+        if (!objUrl) { stage.replaceChildren(h('div', { class: 'muted small ss-empty' }, (cfg.fmt === 'mixed' ? 'Choose photos and videos' : 'Choose a ' + (cfg.fmt === 'image' ? 'photo' : 'video')))); return; }
+        if (cfg.fmt === 'image' || (cfg.fmt === 'mixed' && cfg.file && cfg.file.type.startsWith('image/'))) stage.replaceChildren(h('div', { class: 'sv-imgwrap' }, h('img', { src: objUrl, alt: 'Preview' }), cfg.ovText ? h('div', { class: 'sv-overlay', style: `top:${cfg.ovY}%;color:${cfg.color};font-size:${Math.round(cfg.size * 0.62)}px` }, cfg.ovText) : null));
         else { vid = h('video', { src: objUrl, playsinline: true, loop: true }); vid.muted = cfg.muted || !!cfg.music; stage.replaceChildren(vid); }
       }
-      const area = h('textarea', { class: 'input', maxlength: 300, rows: 3, placeholder: 'Type your story…', 'aria-label': 'Story text', oninput: (e) => { cfg.text = e.target.value; paint(); } });
+      const area = h('textarea', { class: 'input', maxlength: cfg.fmt === 'mixed' ? 1500 : 300, rows: 3, placeholder: 'Type your story…', 'aria-label': 'Story text', oninput: (e) => { cfg.text = e.target.value; paint(); } });
       const ovIn = h('input', { class: 'input', maxlength: 200, placeholder: 'Add text on photo (optional)', 'aria-label': 'Text on photo', oninput: (e) => { cfg.ovText = e.target.value; paint(); } });
       const dots = (list, key, cls) => h('div', { class: 'bgrow' }, list.map((b) => { const d = h('button', { type: 'button', class: cls + ' bgdot' + (cfg[key] === b ? ' on' : ''), style: b[0] === '#' ? 'background:' + b : '', 'aria-label': (key === 'bg' ? 'Background ' : 'Text colour ') + b, onclick: () => { cfg[key] = b; d.parentNode.querySelectorAll('.bgdot').forEach((x) => x.classList.remove('on')); d.classList.add('on'); paint(); } }); if (b[0] !== '#') d.classList.add(b); return d; }));
       const colRow = h('div', { class: 'bgrow' }, SCOL.map((b) => { const d = h('button', { type: 'button', class: 'bgdot' + (cfg.color === b ? ' on' : ''), style: 'background:' + b + ';border:1px solid #888', 'aria-label': 'Text colour ' + b, onclick: () => { cfg.color = b; colRow.querySelectorAll('.bgdot').forEach((x) => x.classList.remove('on')); d.classList.add('on'); colorIn.value = b; paint(); } }); return d; }));
@@ -166,11 +167,16 @@
       const ovY = h('input', { type: 'range', min: 5, max: 95, value: cfg.ovY, 'aria-label': 'Text position', oninput: (e) => { cfg.ovY = +e.target.value; paint(); } });
       const lab = (t, el) => h('label', { class: 'ss-lab' }, h('span', {}, t), el);
       const pickedCount = h('span', { class: 'muted small', 'aria-live': 'polite' });
+      const fileOrder = h('div', { class: 'tc-compose-items', 'aria-label': 'Story order' });
+      const textFirst = h('label', { class: 'ss-check' }, h('input', { type: 'checkbox' }), ' Publish text slides before selected media');
+      function paintFileOrder() { fileOrder.replaceChildren(...cfg.files.map((file, index) => { const row = h('div', { class: 'tc-compose-item', draggable: 'true' }, h('span', {}, '☰'), h('span', { class: 'tc-compose-name' }, (file.type.startsWith('video/') ? '▶ ' : '▧ ') + file.name), h('span', { class: 'muted small' }, index === 0 ? 'First' : String(index + 1))); row.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', String(index))); row.addEventListener('dragover', (e) => e.preventDefault()); row.addEventListener('drop', (e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData('text/plain')); if (!Number.isInteger(from) || !cfg.files[from]) return; const moved = cfg.files.splice(from, 1)[0]; cfg.files.splice(index, 0, moved); cfg.file = cfg.files[0]; paintFileOrder(); }); return row; })); }
       const pick = h('button', { class: 'btn', type: 'button', onclick: async () => {
-        const files = await TC.pickFile(cfg.fmt === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime', true); if (!files || !files.length) return;
+        const accept = cfg.fmt === 'mixed' ? 'image/*,video/*' : (cfg.fmt === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime');
+        const files = await TC.pickFile(accept, true); if (!files || !files.length) return;
         const chosen = files.slice(0, 20);
-        if (cfg.fmt === 'video' && chosen.some((f) => f.size > 50 * 1048576)) { err.textContent = 'Each video must be 50 MB or smaller. Remove the larger video and try again.'; return; }
-        err.textContent = ''; cfg.files = chosen; cfg.file = chosen[0]; pickedCount.textContent = chosen.length > 1 ? chosen.length + ' stories selected — they will publish in this order' : chosen[0].name;
+        if (chosen.some((f) => !f.type.startsWith('image/') && !f.type.startsWith('video/'))) { err.textContent = 'Choose only images and videos.'; return; }
+        if (chosen.some((f) => f.type.startsWith('video/') && f.size > 50 * 1048576)) { err.textContent = 'Each video must be 50 MB or smaller. Remove the larger video and try again.'; return; }
+        err.textContent = ''; cfg.files = chosen; cfg.file = chosen[0]; pickedCount.textContent = chosen.length + ' stories selected — drag to reorder'; paintFileOrder();
         if (objUrl) URL.revokeObjectURL(objUrl); objUrl = URL.createObjectURL(chosen[0]); paint(); } }, cfg.fmt === 'image' ? 'Choose photos' : 'Choose videos');
       const mute = h('label', { class: 'ss-check' }, h('input', { type: 'checkbox', onchange: (e) => { cfg.muted = e.target.checked; vid && (vid.muted = cfg.muted || !!cfg.music); } }), ' Mute original video sound');
       // ---- music ----
@@ -212,16 +218,23 @@
       const go = h('button', { class: 'btn primary', type: 'button', style: 'width:100%', onclick: async () => {
         err.textContent = ''; go.disabled = true;
         try {
-          if (needMedia && !cfg.files.length) throw new Error('Choose a ' + (cfg.fmt === 'image' ? 'photo' : 'video') + ' first.');
+          if (needMedia && !cfg.files.length && !(cfg.fmt === 'mixed' && cfg.text.trim())) throw new Error('Choose media or write a text slide first.');
           if (!needMedia && !cfg.text.trim()) throw new Error('Write some text first.');
+          if (cfg.fmt === 'mixed' && !cfg.files.length && !cfg.text.trim()) throw new Error('Choose media or write a text slide.');
           prog.el.hidden = !needMedia;
           const basePayload = { audience: cfg.audience, caption: cfg.fmt === 'text' ? cfg.text : '', bg: cfg.bg, text_color: cfg.color, font_size: cfg.size, muted: cfg.muted, overlay_text: cfg.ovText, overlay_y: cfg.ovY };
           if (cfg.music) Object.assign(basePayload, { music_url: cfg.music.url, music_title: cfg.music.title, music_artist: cfg.music.artist });
           if (needMedia) {
+            const textSlides = cfg.fmt === 'mixed' ? cfg.text.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean) : [];
+            const publishText = async () => { for (const caption of textSlides) await TC.api.post('/api/stories', { ...basePayload, caption: caption.slice(0, 300), bg: cfg.bg, text_color: cfg.color, font_size: cfg.size }); };
+            if (textSlides.length && textFirst.querySelector('input').checked) await publishText();
             for (let n = 0; n < cfg.files.length; n++) {
-              const media = await TC.upload(cfg.files[n], cfg.fmt, (part) => prog.set((n + part) / cfg.files.length));
-              await TC.api.post('/api/stories', { ...basePayload, media_id: media.media_id });
+              const file = cfg.files[n];
+              const kind = file.type.startsWith('video/') ? 'video' : 'image';
+              const media = await TC.upload(file, kind, (part) => prog.set((n + part) / Math.max(1, cfg.files.length)));
+              await TC.api.post('/api/stories', { ...basePayload, media_id: media.media_id, caption: cfg.fmt === 'mixed' ? '' : basePayload.caption });
             }
+            if (textSlides.length && !textFirst.querySelector('input').checked) await publishText();
           } else await TC.api.post('/api/stories', basePayload);
           document.dispatchEvent(new CustomEvent('tc:story')); toast(cfg.files.length > 1 ? cfg.files.length + ' stories shared' : 'Story shared'); m.close();
         } catch (x) { err.textContent = x.message; go.disabled = false; prog.el.hidden = true; }
@@ -229,8 +242,8 @@
       body.replaceChildren(h('button', { class: 'backbtn', onclick: () => { stopPrev(); stepFmt(); } }, icon('back'), 'Back'),
         needMedia && !conf.uploads ? h('p', { class: 'notice' }, 'Photo and video uploads need file storage. The administrator has not connected Supabase yet, so only text stories can be shared right now.') : null,
         stage,
-        cfg.fmt === 'text' ? h('div', {}, area, lab('Background', dots(SBG, 'bg', '')), lab('Text colour', h('div', { class: 'row' }, colRow, colorIn)), lab('Font size', size)) : null,
-        needMedia ? h('div', {}, pick, pickedCount) : null,
+        (cfg.fmt === 'text' || cfg.fmt === 'mixed') ? h('div', {}, cfg.fmt === 'mixed' ? h('p', { class: 'muted small' }, 'Optional text slide (published with your selected media)') : null, area, lab('Background', dots(SBG, 'bg', '')), lab('Text colour', h('div', { class: 'row' }, colRow, colorIn)), lab('Font size', size)) : null,
+        needMedia ? h('div', {}, pick, pickedCount, fileOrder, cfg.fmt === 'mixed' ? textFirst : null) : null,
         cfg.fmt === 'image' ? h('div', {}, ovIn, lab('Text colour', h('div', { class: 'row' }, colRow, colorIn)), lab('Text size', size), lab('Text position', ovY)) : null,
         cfg.fmt === 'video' ? mute : null,
         musicBox, previewBtn, aud, err, prog.el, go);

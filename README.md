@@ -107,3 +107,11 @@ Run `npm test` (48 tests).
 - Every script/stylesheet URL carries the build hash (`/core.js?v=<build>`): cached for a year, and a new release can never be mixed with old cached files (this fixed the blank signup/login page some returning visitors saw after an upgrade).
 - Static files are held in memory with gzip + brotli copies and ETag/304; the HTML shell and large API JSON responses are gzip-compressed (core.js 17.9 KB → ~6 KB).
 - Service worker: versioned assets cache-first, unversioned network-first. Boot watchdog clears caches and reloads once if the app has not drawn after 12 s; auth pages show a Reload card instead of a blank page if rendering fails.
+
+
+## v1.9.1 — multi-item stories and post carousels
+
+- Story publishing supports mixed image/video selections in one publishing session, optional multiple text slides separated by `---`, drag-and-drop media ordering, and choosing whether text slides appear before or after media. Stories remain individual 24-hour story entries so existing viewer, reaction, reply, highlight, and expiry behavior is retained.
+- Posts support up to 10 ordered image/video items and optional multiple text slides separated by `---`. Items can be reordered by drag and drop; media items have a `First` control. Feed/profile responses include the same ordered item data for every viewer.
+- Existing single-media and text-only posts remain supported through the original columns and rendering fallback.
+- Supabase schema addition: `supabase/migrations/20261206000000_multi_post_items.sql` adds `posts.post_items`. `supabase/SETUP_ALL.sql` has been regenerated and includes this migration. Run the setup SQL in the Supabase SQL Editor before deploying the updated server if automatic migrations are disabled (`AUTO_MIGRATE=0`).

@@ -98,7 +98,7 @@ function isBlockedEitherWay(a, b) {
 }
 function follows(a, b) { return !!db.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(a, b); }
 
-const POST_SELECT = `SELECT p.id, p.body, p.image_url, p.media_kind, p.is_reel, p.post_bg, p.text_color, p.font_size, p.music_url, p.music_title, p.music_artist, p.created_at, p.edited_at, p.user_id, u.username, u.full_name, u.avatar_url, u.is_private,
+const POST_SELECT = `SELECT p.id, p.body, p.image_url, p.media_kind, p.is_reel, p.post_bg, p.text_color, p.font_size, p.music_url, p.music_title, p.music_artist, p.post_items, p.created_at, p.edited_at, p.user_id, u.username, u.full_name, u.avatar_url, u.is_private,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) likes,
   (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) comments,
   EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=@me) liked,
@@ -112,10 +112,14 @@ const VISIBLE = `p.status='published' AND u.status IN ('active','restricted')
   AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=@me AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=@me))
   AND (u.is_private=0 OR p.user_id=@me OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=@me AND f.followee_id=p.user_id))`;
 function shapePost(r) {
-  return { id: r.id, body: r.body, media: r.image_url ? { url: r.image_url, kind: r.media_kind || 'image' } : null, is_reel: !!r.is_reel, post_bg: r.post_bg || null, text_color: r.text_color || null, font_size: r.font_size || null, music: r.music_url ? { url: r.music_url, title: r.music_title || 'Music', artist: r.music_artist || '' } : null, created_at: r.created_at, edited_at: r.edited_at,
+  let items = [];
+  try { items = typeof r.post_items === 'string' ? JSON.parse(r.post_items || '[]') : (r.post_items || []); } catch { items = []; }
+  if (!Array.isArray(items) || !items.length) items = r.image_url ? [{ type: 'media', url: r.image_url, kind: r.media_kind || 'image' }] : [];
+  items = items.map((x) => x.type === 'media' ? { type: 'media', url: x.url, kind: x.kind } : { type: 'text', text: x.text, bg: x.bg || null, text_color: x.text_color || null, font_size: x.font_size || null });
+  return { id: r.id, body: r.body, items, media: r.image_url ? { url: r.image_url, kind: r.media_kind || 'image' } : null, is_reel: !!r.is_reel, post_bg: r.post_bg || null, text_color: r.text_color || null, font_size: r.font_size || null, music: r.music_url ? { url: r.music_url, title: r.music_title || 'Music', artist: r.music_artist || '' } : null, created_at: r.created_at, edited_at: r.edited_at,
     author: { id: r.user_id, username: r.username, full_name: r.full_name, avatar_url: r.avatar_url || null, is_following: !!r.author_following, is_me: !!r.author_is_me },
     likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
-    reposts: r.reposts, reposted: !!r.reposted, can_repost: !!(r.image_url && r.allow_repost && r.author_allow && !r.is_private), allow_repost: !!r.allow_repost };
+    reposts: r.reposts, reposted: !!r.reposted, can_repost: !!((r.image_url || items.some((x) => x.type === 'media')) && r.allow_repost && r.author_allow && !r.is_private), allow_repost: !!r.allow_repost };
 }
 function getVisiblePost(id, me) {
   const r = db.prepare(`${POST_SELECT} WHERE p.id=@id AND ${VISIBLE}`).get({ id, me });
@@ -364,24 +368,44 @@ route('POST', '/api/posts', (c) => {
   if (c.user.status === 'restricted') throw forbidden('Your account is restricted from posting.');
   if (!A.rateLimit('post:' + c.user.id, 20, 3600e3)) throw new HttpError(429, 'You are posting too fast.');
   const isReel = c.body.is_reel === true;
-  const media = c.body.media_id ? kit.readyMedia(int(c.body.media_id, 'media'), c.user.id, isReel ? 'video' : null) : null;
-  if (media && !['image', 'video'].includes(media.kind)) throw bad('Posts can contain a photo or a video.');
-  if (isReel && !media) throw bad('Reels need a video.');
-  const body = media ? String(c.body.body || '').trim().slice(0, 2000) : clip(c.body.body, 2000, 'Post');
+  const rawItems = Array.isArray(c.body.items) ? c.body.items : null;
+  if (rawItems && (rawItems.length < 1 || rawItems.length > 10)) throw bad('A carousel must contain between 1 and 10 items.');
+  const items = [];
+  if (rawItems) {
+    for (const item of rawItems) {
+      if (!item || typeof item !== 'object') throw bad('Invalid carousel item.');
+      if (item.type === 'text') {
+        const text = String(item.text || '').trim().slice(0, 2000); if (!text) throw bad('Text slides cannot be empty.');
+        const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : null);
+        const bg = ['g1','g2','g3','g4','g5','g6'].includes(item.bg) || hex(item.bg) ? item.bg : 'g1';
+        items.push({ type: 'text', text, bg, text_color: hex(item.text_color) || '#ffffff', font_size: Math.max(16, Math.min(64, Math.round(Number(item.font_size) || 28))) });
+      } else {
+        const media = kit.readyMedia(int(item.media_id, 'media'), c.user.id, null);
+        if (!['image', 'video'].includes(media.kind)) throw bad('Posts can contain photos, videos or text slides.');
+        items.push({ type: 'media', url: media.url, kind: media.kind, media_id: media.id });
+      }
+    }
+  }
+  const firstMedia = rawItems ? items.find((x) => x.type === 'media') : null;
+  const legacyMedia = rawItems ? (firstMedia ? kit.readyMedia(firstMedia.media_id, c.user.id, null) : null) : (c.body.media_id ? kit.readyMedia(int(c.body.media_id, 'media'), c.user.id, isReel ? 'video' : null) : null);
+  if (legacyMedia && !['image', 'video'].includes(legacyMedia.kind)) throw bad('Posts can contain a photo or a video.');
+  if (isReel && (!legacyMedia || legacyMedia.kind !== 'video' || (rawItems && items.length !== 1))) throw bad('Reels need one video.');
+  const body = legacyMedia || rawItems ? String(c.body.body || '').trim().slice(0, 2000) : clip(c.body.body, 2000, 'Post');
   const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : null);
   const bg = ['g1','g2','g3','g4','g5','g6'].includes(c.body.post_bg) || hex(c.body.post_bg) ? c.body.post_bg : null;
   const textColor = hex(c.body.text_color);
   const fontSize = Math.max(16, Math.min(64, Math.round(Number(c.body.font_size) || 28)));
   let musicUrl = null, musicTitle = null, musicArtist = null;
-  if (c.body.music_url && (isReel || (media && media.kind !== 'image'))) throw bad('Music is available on text and photo posts only.');
+  if (c.body.music_url && (isReel || (legacyMedia && legacyMedia.kind !== 'image') || items.some((x) => x.type === 'media' && x.kind === 'video'))) throw bad('Music is available on text and photo posts only.');
   if (!isReel && c.body.music_url) {
     musicUrl = String(c.body.music_url).slice(0, 600);
     if (!/^https:\/\/([a-z0-9-]+\.)*jamendo\.com\//i.test(musicUrl)) throw bad('That music source is not allowed.');
     musicTitle = String(c.body.music_title || 'Music').trim().slice(0, 120);
     musicArtist = String(c.body.music_artist || '').trim().slice(0, 120);
   }
-  const r = db.prepare('INSERT INTO posts(user_id,body,image_url,media_kind,media_id,is_reel,post_bg,text_color,font_size,music_url,music_title,music_artist) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(c.user.id, body, media ? media.url : null, media ? media.kind : null, media ? media.id : null, isReel ? 1 : 0, bg, textColor, fontSize, musicUrl, musicTitle, musicArtist);
-  if (kit.copyrightRegister) kit.copyrightRegister(Number(r.lastInsertRowid), c.user.id, media);
+  const itemJson = rawItems ? JSON.stringify(items) : '[]';
+  const r = db.prepare('INSERT INTO posts(user_id,body,image_url,media_kind,media_id,is_reel,post_bg,text_color,font_size,music_url,music_title,music_artist,post_items) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(c.user.id, body, legacyMedia ? legacyMedia.url : null, legacyMedia ? legacyMedia.kind : null, legacyMedia ? legacyMedia.id : null, isReel ? 1 : 0, bg, textColor, fontSize, musicUrl, musicTitle, musicArtist, itemJson);
+  if (kit.copyrightRegister) kit.copyrightRegister(Number(r.lastInsertRowid), c.user.id, legacyMedia);
   return { post: getVisiblePost(Number(r.lastInsertRowid), c.user.id) };
 });
 route('GET', '/api/posts/:id', (c) => {

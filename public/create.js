@@ -11,6 +11,7 @@
       type: start || null,
       fmt: null,
       file: null,
+      files: [],
       bg: 'g1',
       textColor: '#ffffff',
       fontSize: 28,
@@ -115,6 +116,9 @@
       });
 
       const prev = h('div', { class: 'cprev' });
+      const itemList = h('div', { class: 'tc-compose-items', 'aria-label': 'Post item order' });
+      const textSlidesToggle = h('label', { class: 'ss-check tc-text-slides' }, h('input', { type: 'checkbox' }), ' Include text slides (separate slides with a line containing ---)');
+      const textSlidesFirst = h('label', { class: 'ss-check tc-text-slides' }, h('input', { type: 'checkbox', checked: true }), ' Put text slides before media');
       const err = h('div', { class: 'err', role: 'alert' });
       const prog = TC.progress('Uploading…');
       prog.el.hidden = true;
@@ -131,31 +135,36 @@
         }
       };
 
+      const renderSelected = () => {
+        itemList.replaceChildren(...cfg.files.map((file, index) => {
+          const row = h('div', { class: 'tc-compose-item', draggable: 'true', 'data-index': index },
+            h('span', { class: 'tc-compose-grip', 'aria-hidden': 'true' }, '☰'),
+            h('span', { class: 'tc-compose-name' }, (file.type.startsWith('video/') ? '▶ ' : '▧ ') + file.name),
+            h('span', { class: 'muted small' }, index === 0 ? 'First' : String(index + 1)),
+            h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Make first slide', onclick: () => { cfg.files.splice(index, 1); cfg.files.unshift(file); renderSelected(); } }, 'First'),
+            h('button', { class: 'btn sm', type: 'button', 'aria-label': 'Remove item', onclick: () => { cfg.files.splice(index, 1); renderSelected(); } }, '×'));
+          row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(index)); e.dataTransfer.effectAllowed = 'move'; });
+          row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drag-over'); });
+          row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+          row.addEventListener('drop', (e) => { e.preventDefault(); row.classList.remove('drag-over'); const from = Number(e.dataTransfer.getData('text/plain')); if (!Number.isInteger(from) || from === index || !cfg.files[from]) return; const moved = cfg.files.splice(from, 1)[0]; cfg.files.splice(index, 0, moved); renderSelected(); });
+          return row;
+        }));
+      };
       const pick = async () => {
-        const f = await TC.pickFile(
-          cfg.fmt === 'image'
-            ? 'image/jpeg,image/png,image/webp'
-            : 'video/mp4,video/webm,video/quicktime'
-        );
-
-        if (!f) return;
-
-        if (cfg.fmt === 'video' && f.size > 50 * 1048576) {
-          err.textContent = 'That video is over 50 MB. Choose a shorter or smaller one.';
-          return;
-        }
-
+        const multi = cfg.type === 'post';
+        const picked = await TC.pickFile(multi ? 'image/*,video/*' : (cfg.fmt === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm,video/quicktime'), multi);
+        const files = multi ? (picked || []) : (picked ? [picked] : []);
+        if (!files.length) return;
+        if (files.length > 10) { err.textContent = 'Choose up to 10 items in one post.'; return; }
+        if (files.some((f) => f.type.startsWith('video/') && f.size > 50 * 1048576)) { err.textContent = 'Each video must be 50 MB or smaller.'; return; }
+        if (files.some((f) => !f.type.startsWith('image/') && !f.type.startsWith('video/'))) { err.textContent = 'Only images and videos are supported.'; return; }
         err.textContent = '';
-        cfg.file = f;
-
-        const u = URL.createObjectURL(f);
-        prev.className = 'cprev';
-        prev.style.cssText = '';
-        prev.replaceChildren(
-          cfg.fmt === 'image'
-            ? h('img', { src: u, alt: 'Preview' })
-            : h('video', { src: u, controls: true, playsinline: true, muted: true })
-        );
+        cfg.files = files;
+        cfg.file = files[0];
+        renderSelected();
+        const first = files[0]; const u = URL.createObjectURL(first);
+        prev.className = 'cprev'; prev.style.cssText = '';
+        prev.replaceChildren(first.type.startsWith('image/') ? h('img', { src: u, alt: 'First slide preview' }) : h('video', { src: u, controls: true, playsinline: true, muted: true }));
       };
 
       const bgRow = isStyledText
@@ -436,22 +445,30 @@
 
             try {
               let media = null;
+              let uploadedItems = [];
+
+              if (cfg.music && cfg.files.some((f) => f.type.startsWith('video/'))) throw new Error('Remove the music track before publishing video slides.');
 
               if (needMedia) {
-                if (!cfg.file) {
-                  throw new Error(
-                    'Choose a ' + (cfg.fmt === 'image' ? 'photo' : 'video') + ' first.'
-                  );
-                }
-
+                if (!cfg.files.length && !cfg.file) throw new Error('Choose at least one photo or video.');
                 prog.el.hidden = false;
-                media = await TC.upload(cfg.file, cfg.fmt, prog.set);
+                const files = cfg.type === 'post' ? cfg.files : [cfg.file];
+                for (let n = 0; n < files.length; n++) {
+                  const file = files[n];
+                  const kind = file.type.startsWith('video/') ? 'video' : 'image';
+                  const up = await TC.upload(file, kind, (part) => prog.set((n + part) / files.length));
+                  uploadedItems.push({ type: 'media', media_id: up.media_id });
+                  if (n === 0) media = up;
+                }
               }
 
               if (cfg.type === 'post') {
+                const textSlides = textSlidesToggle.querySelector('input').checked ? ta.value.split(/\n\s*---\s*\n/).map((text) => text.trim()).filter(Boolean).map((text) => ({ type: 'text', text, bg: cfg.bg, text_color: cfg.textColor, font_size: cfg.fontSize })) : [];
+                const carouselItems = textSlidesFirst.querySelector('input').checked ? [...textSlides, ...uploadedItems] : [...uploadedItems, ...textSlides];
                 const payload = {
-                  body: ta.value,
-                  media_id: media && media.media_id
+                  body: textSlides.length ? '' : ta.value,
+                  media_id: media && media.media_id,
+                  ...(carouselItems.length > 1 || textSlides.length ? { items: carouselItems } : {})
                 };
 
                 if (isStyledText) {
@@ -537,10 +554,12 @@
               'button',
               { class: 'dropzone', onclick: pick },
               icon(cfg.fmt === 'image' ? 'image' : 'video'),
-              'Choose ' + (cfg.fmt === 'image' ? 'a photo' : 'a video')
+              cfg.type === 'post' ? 'Choose photos and videos (up to 10)' : 'Choose ' + (cfg.fmt === 'image' ? 'a photo' : 'a video')
             )
           : null,
 
+        itemList,
+        cfg.type === 'post' ? h('div', {}, textSlidesToggle, needMedia ? textSlidesFirst : null) : null,
         prev,
         ta,
 
