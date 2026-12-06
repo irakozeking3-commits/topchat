@@ -21,4 +21,4 @@ build/
 
 # Operating system files
 .DS_Store
-Thumbs.db
+Thumbs.dbsupabase/admin-accounts.generated.sql

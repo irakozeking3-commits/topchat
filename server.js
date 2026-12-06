@@ -628,9 +628,11 @@ route('GET', '/api/tc/overview', adminAuth, () => {
     stories_active: n('SELECT COUNT(*) n FROM stories WHERE expires_at > unixepoch()') } };
 });
 route('GET', '/api/tc/users', adminAuth, (c) => {
-  const q = String(c.query.get('q') || '').trim().slice(0, 60); const like = '%' + q.replace(/[%_\\]/g, '\\$&') + '%'; const st = ['active', 'restricted', 'suspended'].includes(c.query.get('status')) ? c.query.get('status') : '';
-  const rows = db.prepare(`SELECT id, username, full_name, email, role, status, created_at FROM users WHERE role <> 'admin'
-    AND (username LIKE ? ESCAPE '\\' OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') AND (? = '' OR status = ?) ORDER BY id DESC LIMIT 50`).all(like, like, like, st, st);
+  const q = String(c.query.get('q') || '').trim().replace(/^@+/, '').slice(0, 60); const esc = q.replace(/[%_\\]/g, '\\$&'); const like = '%' + esc + '%'; const st = ['active', 'restricted', 'suspended'].includes(c.query.get('status')) ? c.query.get('status') : '';
+  // username matches come first (exact, then starts-with, then contains), then name / email matches
+  const rows = db.prepare(`SELECT id, username, full_name, email, role, status, created_at, verified_admin, verified_block FROM users WHERE role <> 'admin'
+    AND (username LIKE ? ESCAPE '\\' OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') AND (? = '' OR status = ?)
+    ORDER BY CASE WHEN LOWER(username) = LOWER(?) THEN 0 WHEN username LIKE ? ESCAPE '\\' THEN 1 WHEN username LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END, id DESC LIMIT 50`).all(like, like, like, st, st, q, esc + '%', like);
   return { users: rows };
 });
 route('POST', '/api/tc/users/:id/status', adminAuth, (c) => {

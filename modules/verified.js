@@ -13,7 +13,9 @@ module.exports = (kit) => {
   const earned = (id) => { const e = earnedCache.get(id); if (e && e.t > Date.now() - 600000) return e.v; const c = counts(id), n = needs(); const v = c.followers >= n.followers && c.posts >= n.posts && c.likes >= n.likes; earnedCache.set(id, { v, t: Date.now() }); return v; };
   // returns 'admin' | 'paid' | 'earned' | false
   const status = (id) => {
-    const r = db.prepare('SELECT verified_admin a, verified_block b, verified_until u FROM users WHERE id=?').get(id); if (!r || r.b) return false;
+    const r = db.prepare('SELECT verified_admin a, verified_block b, verified_until u, role FROM users WHERE id=?').get(id); if (!r) return false;
+    if (r.role === 'admin') return 'admin'; // administrator accounts are always verified
+    if (r.b) return false;
     if (r.a) return 'admin'; if (r.u && r.u > kit.now()) return 'paid'; return earned(id) ? 'earned' : false;
   };
   kit.isVerified = (id) => { const c = cache.get(id); if (c && c.t > Date.now() - 60000) return c.v; const v = status(id); cache.set(id, { v, t: Date.now() }); return v; };

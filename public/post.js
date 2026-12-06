@@ -1,6 +1,6 @@
 ﻿
 'use strict';
-// Post card v2 (Instagram-style): like Â· comment Â· repost Â· share Â· save, "more / less" captions, a comments panel that opens
+// Post card v2 (Instagram-style): like · comment · repost · share · save, "more / less" captions, a comments panel that opens
 // BESIDE the photo/video (never resizing or restarting it), repost + share sheets.
 // Overrides TC.postCard from pages.js.
 (function () {
@@ -44,7 +44,7 @@
     const playing = !item.audio.paused;
 
     item.button.textContent =
-      (playing ? 'â¸ ' : 'â™ª ') + item.title;
+      (playing ? '⏸ ' : '♪ ') + item.title;
 
     item.button.classList.toggle('playing', playing);
 
@@ -226,7 +226,7 @@
     const out = h('div', { class: 'sharelist' });
     const note = h('input', {
       class: 'input',
-      placeholder: 'Write a messageâ€¦ (optional)',
+      placeholder: 'Write a message… (optional)',
       maxlength: 300,
       'aria-label': 'Message'
     });
@@ -342,7 +342,7 @@
       try {
         await onSend(t, note.value.trim());
         m.close();
-        toast('Sent âœ“');
+        toast('Sent ✓');
         TC.messenger.loadConvs && TC.messenger.loadConvs();
       } catch (e) {
         err(e);
@@ -364,7 +364,7 @@
           class: 'btn',
           type: 'button',
           onclick: () => navigator.share({ url: link }).catch(() => {})
-        }, 'More appsâ€¦')
+        }, 'More apps…')
       : null;
 
     const m = TC.modal(title,
@@ -425,7 +425,7 @@
       : h('div', {},
           prev,
           cap,
-          h('p', { class: 'muted small' }, 'Your repost shows on your profile and in your followersâ€™ feeds. It always credits @' + p.author.username + ' and links back to the original.'),
+          h('p', { class: 'muted small' }, 'Your repost shows on your profile and in your followers’ feeds. It always credits @' + p.author.username + ' and links back to the original.'),
           e,
           h('button', {
             class: 'btn primary',
@@ -438,7 +438,7 @@
                 p.reposts = r.reposts;
                 m.close();
                 after();
-                toast('Reposted âœ“');
+                toast('Reposted ✓');
               } catch (x) {
                 e.textContent = x.message;
                 ev.target.disabled = false;
@@ -458,7 +458,7 @@
 
     const input = h('input', {
       class: 'input',
-      placeholder: 'Add a commentâ€¦',
+      placeholder: 'Add a comment…',
       maxlength: 1000,
       'aria-label': 'Add a comment',
       onkeydown: (e) => {
@@ -709,7 +709,7 @@
       cmtN.textContent = p.comments ? short(p.comments) : '';
       viewAll.textContent = p.comments
         ? `View all ${short(p.comments)} comment${p.comments === 1 ? '' : 's'}`
-        : 'Add a commentâ€¦';
+        : 'Add a comment…';
     };
 
     const viewAll = h('button', { class: 'viewall', type: 'button' }, '');
@@ -719,8 +719,8 @@
     const reelInline = !!(p.media && p.media.kind === 'video' && p.is_reel);
     const slideStage = h('div', { class: 'pmedia-stage' });
     const slideCount = postItems.length > 1 ? h('span', { class: 'pmedia-count', 'aria-live': 'polite' }, '1/' + postItems.length) : null;
-    const slidePrev = postItems.length > 1 ? h('button', { class: 'pmedia-nav prev', type: 'button', 'aria-label': 'Previous slide', onclick: () => showSlide(slideIndex - 1) }, 'â€¹') : null;
-    const slideNext = postItems.length > 1 ? h('button', { class: 'pmedia-nav next', type: 'button', 'aria-label': 'Next slide', onclick: () => showSlide(slideIndex + 1) }, 'â€º') : null;
+    const slidePrev = postItems.length > 1 ? h('button', { class: 'pmedia-nav prev', type: 'button', 'aria-label': 'Previous slide', onclick: () => showSlide(slideIndex - 1) }, '‹') : null;
+    const slideNext = postItems.length > 1 ? h('button', { class: 'pmedia-nav next', type: 'button', 'aria-label': 'Next slide', onclick: () => showSlide(slideIndex + 1) }, '›') : null;
     function showSlide(next) {
       slideIndex = (next + postItems.length) % postItems.length;
       const item = postItems[slideIndex];
@@ -742,10 +742,26 @@
       if (slideNext) slideNext.disabled = postItems.length < 2;
     }
     if (postItems.length) showSlide(0);
-    const mediaBox = postItems.length
-      ? h('div', { class: 'pmedia' + (reelInline ? ' reel-inline' : '') + (postItems.length > 1 ? ' pmedia-carousel' : '') },
-          slideStage, slidePrev, slideNext, slideCount)
-      : null;
+    // A single text post should render directly, not inside a media container.
+// Images, videos and multi-item carousels retain their existing wrapper.
+const singleTextPost =
+  postItems.length === 1 &&
+  postItems[0].type === 'text';
+
+const mediaBox = postItems.length
+  ? singleTextPost
+    ? slideStage.firstElementChild
+    : h('div', {
+        class: 'pmedia' +
+          (reelInline ? ' reel-inline' : '') +
+          (postItems.length > 1 ? ' pmedia-carousel' : '')
+      },
+      slideStage,
+      slidePrev,
+      slideNext,
+      slideCount
+    )
+  : null;
 
     const inline = h('div', { class: 'cmts', hidden: true });
     let inlineLoaded = false;
@@ -836,7 +852,7 @@
               updatePostMusicButton(postMusicState);
             }
           }
-        }, 'â™ª ' + p.music.title)
+        }, '♪ ' + p.music.title)
       : null;
 
     if (postAudio) {
@@ -959,7 +975,7 @@
                 });
 
                 m.close();
-                toast('Thanks â€” our moderators will review this.');
+                toast('Thanks — our moderators will review this.');
               } catch (x) {
                 e.textContent = x.message;
               }
@@ -1003,7 +1019,7 @@
         ? h('div', { class: 'rp-banner' },
             icon('repost'),
             TC.link('/u/' + rp.user.username, {}, h('b', {}, mineRepost ? 'You' : rp.user.username)),
-            ' reposted Â· ' + ago(rp.created_at)
+            ' reposted · ' + ago(rp.created_at)
           )
         : null,
 
@@ -1018,8 +1034,8 @@
           h('div', { class: 'muted small' },
             (rp ? 'Original by ' : '') +
             p.author.username +
-            ' Â· ' + ago(p.created_at) +
-            (p.edited_at ? ' Â· edited' : '')
+            ' · ' + ago(p.created_at) +
+            (p.edited_at ? ' · edited' : '')
           )
         ),
         p.author.is_me || !TC.followBtn ? null : TC.followBtn(p.author),
@@ -1041,7 +1057,7 @@
 
       mediaBox ? capEl : null,
       viewAll,
-      rp ? TC.link('/post/' + p.id, { class: 'orig' }, 'View original â†’') : null,
+      rp ? TC.link('/post/' + p.id, { class: 'orig' }, 'View original →') : null,
       inline
     );
 

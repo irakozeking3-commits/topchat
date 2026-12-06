@@ -145,7 +145,7 @@
   });
 
   // ---------- home / explore ----------
-  const TAB_HELP = { foryou: '', following: ', newest first.', latest: ', .' };
+  const TAB_HELP = { foryou: 'Ranked by recent likes and comments, plus a boost for people you follow. No hidden signals.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
   page(/^\/home$/, { auth: true, title: 'Home' }, async (main, _m, token) => {
     let tab = 'foryou', offset = 0;
     const list = h('div', {}); const more = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', hidden: true }, 'Load more'); const help = h('p', { class: 'muted small' }, TAB_HELP.foryou);
@@ -165,32 +165,12 @@
     more.onclick = () => load(false);
     const onPosted = (e) => { list.querySelector('.empty') && list.replaceChildren(); list.prepend(postCard(e.detail)); };
     document.addEventListener('tc:posted', onPosted);
-    const feedContent = wrap(
-  TC.storyTray ? TC.storyTray() : null,
-  h('div', { class: 'card row', style: 'margin-bottom:14px' },
-    avatar(state.me),
-    h('button', {
-      class: 'input',
-      style: 'text-align:left;color:var(--muted)',
-      onclick: () => TC.compose()
-    }, "What's on your mind?")
-  ),
-  tabs,
-  help,
-  list,
-  more
-);
-
-const sgp = TC.suggestionPanel ? TC.suggestionPanel() : null;
-const homeLayout = h('div', { class: 'home-layout' }, feedContent, sgp);
-
-main.append(homeLayout);
-
-load(true);
-return () => {
-  document.removeEventListener('tc:posted', onPosted);
-  sgp && sgp.remove();
-};
+    // The suggestions / switch-account panel sits at the top right of the page and scrolls away with the feed (it is not fixed to the screen).
+    const sgp = TC.suggestionPanel ? TC.suggestionPanel() : null; 
+    const feedPage = wrap(TC.storyTray ? TC.storyTray() : null, h('div', { class: 'card row', style: 'margin-bottom:14px' }, avatar(state.me), h('button', { class: 'input', style: 'text-align:left;color:var(--muted)', onclick: () => TC.compose() }, "What's on your mind?")), tabs, help, list, more);
+    if (sgp) { feedPage.classList.add('has-sg'); feedPage.append(sgp); } // top-right of the page; scrolls away with the feed
+    main.append(feedPage);
+    load(true); return () => { document.removeEventListener('tc:posted', onPosted); sgp && sgp.remove(); };
   });
   page(/^\/explore$/, { auth: true, title: 'Explore' }, async (main) => {
     const box = wrap(h('h2', {}, 'Explore'), skeleton(2)); main.append(box);

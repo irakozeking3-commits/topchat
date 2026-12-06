@@ -115,3 +115,10 @@ Run `npm test` (48 tests).
 - Posts support up to 10 ordered image/video items and optional multiple text slides separated by `---`. Items can be reordered by drag and drop; media items have a `First` control. Feed/profile responses include the same ordered item data for every viewer.
 - Existing single-media and text-only posts remain supported through the original columns and rendering fallback.
 - Supabase schema addition: `supabase/migrations/20261206000000_multi_post_items.sql` adds `posts.post_items`. `supabase/SETUP_ALL.sql` has been regenerated and includes this migration. Run the setup SQL in the Supabase SQL Editor before deploying the updated server if automatic migrations are disabled (`AUTO_MIGRATE=0`).
+
+## Administrator accounts created directly in Supabase
+1. `npm run admin:sql` asks for the email, username, name and password of two admins and writes `supabase/admin-accounts.generated.sql` (password **hashes** only).
+2. Paste that file into Supabase → SQL Editor → Run (safe to re-run; it resets those two admins). Then delete the file.
+3. Sign in at `/tc-control` with email + password; on first sign-in each admin scans a TOTP authenticator QR code (MFA is mandatory).
+- The first admin becomes the owner (unless an owner already exists), and the public "Create owner account" setup is closed.
+- Admin accounts are always shown as verified. In the admin dashboard → Users, search by `@username`, name or email (exact username matches first) and use the verified button to give or remove the blue tick for any user, without the follower/post/like requirements. Every grant is written to the audit log.
