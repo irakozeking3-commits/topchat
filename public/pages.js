@@ -76,7 +76,7 @@
   page(/^\/$/, { title: '' }, (root) => {
     root.append(h('div', { class: 'hero' }, h('div', { class: 'brand' }, logo(44), h('span', {}, 'TopChat')),
       h('h1', {}, 'Share. Chat. ', h('span', { class: 'grad' }, 'Connect.')),
-      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, 'A fast, private-by-design social app with a feed, profiles and live messaging that follows you across every page.'),
+      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, ''),
       h('div', { class: 'row' }, TC.link('/signup', { class: 'btn primary' }, 'Create account'), TC.link('/login', { class: 'btn' }, 'Log in')),
       h('p', { class: 'small muted' }, TC.legalLinks && TC.legalLinks())));
   });
@@ -145,7 +145,7 @@
   });
 
   // ---------- home / explore ----------
-  const TAB_HELP = { foryou: 'Ranked by recent likes and comments, plus a boost for people you follow. No hidden signals.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
+  const TAB_HELP = { foryou: '.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
   page(/^\/home$/, { auth: true, title: 'Home' }, async (main, _m, token) => {
     let tab = 'foryou', offset = 0, postCount = 0;
     const list = h('div', {}); const more = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', hidden: true }, 'Load more'); const help = h('p', { class: 'muted small' }, TAB_HELP.foryou);
