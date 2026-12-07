@@ -147,16 +147,16 @@
   // ---------- home / explore ----------
   const TAB_HELP = { foryou: 'Ranked by recent likes and comments, plus a boost for people you follow. No hidden signals.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
   page(/^\/home$/, { auth: true, title: 'Home' }, async (main, _m, token) => {
-    let tab = 'foryou', offset = 0;
+    let tab = 'foryou', offset = 0, postCount = 0;
     const list = h('div', {}); const more = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', hidden: true }, 'Load more'); const help = h('p', { class: 'muted small' }, TAB_HELP.foryou);
     const tabs = h('div', { class: 'tabs', role: 'tablist' }, [['foryou', 'For you'], ['following', 'Following'], ['latest', 'Latest']].map(([k, l]) => h('button', { class: 'tab' + (k === tab ? ' on' : ''), role: 'tab', 'data-k': k, onclick: () => { tab = k; offset = 0; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); help.textContent = TAB_HELP[k]; load(true); } }, l)));
     async function load(reset) {
-      if (reset) list.replaceChildren(skeleton(2)); more.disabled = true;
+      if (reset) { list.replaceChildren(skeleton(2)); postCount = 0; } more.disabled = true;
       try {
         const [r, rr] = await Promise.all([TC.api.get(`/api/feed?tab=${tab}&offset=${offset}`), offset === 0 ? TC.api.get('/api/feed/reposts').catch(() => ({ reposts: [] })) : { reposts: [] }]); if (token !== undefined && !document.body.contains(list)) return;
         if (reset) list.replaceChildren(); const reps = rr.reposts.filter((x) => tab !== 'foryou' || true).map((x) => TC.postCard(x.post, { repost: x }));
         r.posts.forEach((p, i) => { if (offset === 0 && reps.length && i % 3 === 1) list.append(reps.shift()); list.append(postCard(p)); if (i === 4 && offset === 0 && tab !== 'latest' && TC.suggestionStrip) { const sl = h('div'); list.append(sl); TC.suggestionStrip().then((n) => n && sl.replaceWith(n)); }
-          if (i % 5 === 4 && TC.adSlot) { const slot = h('div'); list.append(slot); TC.adSlot('feed').then((a) => a && slot.replaceWith(a)).catch(() => {}); } });
+          TC.adsAfter && TC.adsAfter('feed', ++postCount, (n) => list.append(n)); });
         reps.forEach((n) => list.append(n));
         if (reset && !r.posts.length && !rr.reposts.length) list.append(empty(tab === 'following' ? 'Nothing here yet' : 'No posts yet', tab === 'following' ? 'Follow people from Explore to fill this feed.' : 'Be the first to post something.', h('button', { class: 'btn primary', onclick: () => TC.compose() }, 'Create a post')));
         offset = r.next_offset || 0; more.hidden = !r.next_offset; more.disabled = false;

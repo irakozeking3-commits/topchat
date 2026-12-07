@@ -1,3 +1,5 @@
+/* Catch the browser's install offer even if it fires before pwa.js has loaded. */
+try{window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__tcBIP=e;});}catch(e){}
 try{var t=localStorage.getItem('tc_theme');if(t==='light'||(t==='system'&&matchMedia('(prefers-color-scheme: light)').matches))document.getElementById('tc-splash').className='light'}catch(e){}
 
 // Recovery watchdog: if the app has not drawn anything after 12 s (for example scripts from an older release are stuck in a cache), clear caches, drop the service worker and reload once.

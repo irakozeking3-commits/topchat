@@ -379,3 +379,23 @@ body:has(.auth-lang) #lang-fab{display:none}
   .content.has-sg{position:relative}
   .content.has-sg>.sg-panel{display:block;position:absolute;top:24px;left:100%;right:auto;margin-left:28px;width:270px;z-index:2}
 }
+
+/* ---- install popup (shown immediately when TopChat is opened in a browser) ---- */
+#tc-install{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none;animation:tciUp .35s cubic-bezier(.2,.9,.3,1.1) both}
+#tc-install .tci-box{pointer-events:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:min(520px,100%);padding:14px 16px;border-radius:18px;background:var(--bg2,#14161f);color:var(--text,#fff);border:1px solid var(--line,rgba(255,255,255,.14));box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#tc-install img{border-radius:14px;flex:none}
+#tc-install .tci-txt{flex:1;min-width:170px;display:flex;flex-direction:column;gap:2px}
+#tc-install .tci-sub{font-size:13px;opacity:.7}
+#tc-install .tci-btns{display:flex;gap:8px;margin-left:auto}
+@keyframes tciUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#tc-install{animation:none}}
+
+/* ---- ads: provider ads look like posts; story ads sit between stories ---- */
+.post.ext-ad .pmedia{position:relative;aspect-ratio:1/1;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
+.post.ext-ad .pmedia>img,.post.ext-ad .pmedia>video,.post.ext-ad .pmedia .biz-adm{width:100%;height:100%;object-fit:cover}
+.post.ext-ad .pmedia>iframe,.post.ext-ad .pmedia>ins{max-width:100%}
+.post.ext-ad .biz-adtxt{padding:8px 14px 0}.post.ext-ad>.btn{margin:10px 14px 14px;display:inline-flex}
+.sv-ad{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#050507;padding:14px}
+.sv-adcard{width:100%;max-height:100%;overflow:auto;border-radius:14px}
+.sv-adcard .post{margin:0;background:var(--card,#111);border-radius:14px;overflow:hidden}
+.sv-ad-skip{position:absolute;right:14px;bottom:18px;z-index:21}

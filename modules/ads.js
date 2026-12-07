@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 module.exports = (kit) => {
   const { route, db, A, bad, forbidden, notFound, int, HttpError, notifySystem, setting, settingNum, clip } = kit;
   const on = () => { if (setting('ads_enabled', '1') !== '1') throw new HttpError(503, 'Advertising is paused by the administrator.'); };
-  const PLACEMENTS = ['feed', 'explore', 'reels', 'marketplace'];
+  const PLACEMENTS = ['feed', 'explore', 'reels', 'stories', 'marketplace'];
   const PACKAGES = [1000, 2000, 3000, 4000, 5000, 10000];
   const RULES = { image_min_visible_ms: 1000, video_meaningful_ms: 3000, token_max_age_s: 600, repeat_window_s: 86400, min_account_age_s: 300 };
 

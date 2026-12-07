@@ -1,0 +1,2 @@
+# ads.txt - add the lines your ads provider gives you (one per line), for example:
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

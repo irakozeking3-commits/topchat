@@ -38,6 +38,56 @@
     return el;
   };
 
+  // =====================  EXTERNAL PROVIDER ADS + PACING (feed / reels / stories)  =====================
+  // External provider ads come from public/ads.js. An ad is only drawn when one is available; nothing is left behind when there is none.
+  const A = () => window.TCAds || {};
+  const freq = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : d; };
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  let extI = 0;
+  TC.externalAd = async (placement) => {
+    const cf = A(); if (!cf || cf.enabled === false) return null;
+    const box = h('div', { class: 'pmedia ext-box', style: 'margin-top:10px' });
+    let cr = null, ok = false;
+    try {
+      if (typeof cf.mount === 'function') { document.body.appendChild(box); box.style.position = 'absolute'; box.style.visibility = 'hidden'; ok = !!(await cf.mount(box, placement)); box.remove(); box.style.position = ''; box.style.visibility = ''; }
+      if (!ok) {
+        const list = (cf.creatives || []).filter((c) => c && safeUrl(c.src) && ['image', 'video'].includes(c.type) && (!c.placements || c.placements.includes(placement)));
+        if (!list.length) return null; cr = list[extI++ % list.length];
+        const m = cr.type === 'video' ? h('video', { class: 'biz-adm', src: cr.src, poster: safeUrl(cr.poster) || undefined, playsinline: true, muted: true, loop: true, preload: 'metadata', controls: true }) : h('img', { class: 'biz-adm', src: cr.src, alt: cr.title || 'Ad', loading: 'lazy' });
+        if (cr.type === 'video') m.muted = true; box.replaceChildren(m);
+      }
+    } catch { return null; }
+    const href = cr && safeUrl(cr.href); const sponsor = (cr && cr.sponsor) || '';
+    const el = h('article', { class: 'post v2 biz-ad ext-ad' }, h('div', { class: 'hd' }, sponsor ? TC.avatar({ full_name: sponsor }) : null, h('div', { class: 'grow' }, sponsor ? h('b', {}, sponsor) : null, h('div', { class: 'muted small' }, h('span', { class: 'pill' }, 'Sponsored')))),
+      box, cr && (cr.title || cr.body) ? h('div', { class: 'biz-adtxt' }, cr.title ? h('b', {}, cr.title) : null, cr.body ? h('p', {}, cr.body) : null) : null,
+      href ? h('a', { class: 'btn primary sm', href, target: '_blank', rel: 'sponsored noopener noreferrer', onclick: () => { try { cf.onClick && cf.onClick(placement, cr); } catch { /* hook errors never break the app */ } } }, cr.cta || 'Learn more') : null);
+    let seen = false, t0 = null; const vid = el.querySelector('video');
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      const vis = e.isIntersecting && e.intersectionRatio >= 0.5 && document.visibilityState === 'visible';
+      if (vid) { if (vis) vid.play().catch(() => {}); else vid.pause(); }
+      clearTimeout(t0); if (vis && !seen) t0 = setTimeout(() => { seen = true; try { cf.onImpression && cf.onImpression(placement, cr); } catch { /* ignore */ } }, 1000);
+    }), { threshold: [0, 0.5, 1] });
+    setTimeout(() => io.observe(el), 0);
+    const mo = new MutationObserver(() => { if (!document.body.contains(el)) { io.disconnect(); mo.disconnect(); clearTimeout(t0); } }); setTimeout(() => mo.observe(document.body, { childList: true, subtree: true }), 500);
+    return el;
+  };
+  // Which ad sources are due after the n-th item of a placement. External: every `<placement>Every` (feed 5). TopChat campaigns: feed 6, reels 5, stories 5.
+  TC.adsDue = (placement, n) => {
+    const cf = A(); const own = cf.topchat || {}; const out = [];
+    const ext = freq(cf[placement + 'Every'], placement === 'feed' ? 5 : 0); const tc = freq(own[placement + 'Every'], { feed: 6, reels: 5, stories: 5 }[placement] || 0);
+    if (ext && n % ext === 0) out.push('external'); if (tc && n % tc === 0) out.push('topchat'); return out;
+  };
+  const fillAd = (placement, kind) => (kind === 'external' ? TC.externalAd(placement) : TC.adSlot(placement));
+  // Feed / reels: after the n-th item, put each due ad right there once it is ready (an anchor keeps its place; no ad -> nothing is added).
+  TC.adsAfter = (placement, n, insert, wrapAd) => {
+    for (const kind of TC.adsDue(placement, n)) {
+      const anchor = h('i', { hidden: true }); insert(anchor);
+      fillAd(placement, kind).then((a) => { if (a) anchor.replaceWith(wrapAd ? wrapAd(a) : a); else anchor.remove(); }).catch(() => anchor.remove());
+    }
+  };
+  // Stories: the first available ad for the n-th story (external first, then TopChat campaigns), or null.
+  TC.storyAdFor = async (n) => { for (const kind of TC.adsDue('stories', n)) { const a = await fillAd('stories', kind).catch(() => null); if (a) return a; } return null; };
+
   // =====================  /ads  =====================
   const STATUS = { pending_review: ['In review', ''], approved: ['Approved — pay to start', 'ok'], active: ['Running', 'ok'], paused: ['Paused', ''], completed: ['Completed', ''], rejected: ['Rejected', 'bad'], ended: ['Ended', ''] };
   page(/^\/ads$/, async (main) => {

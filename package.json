@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --no-warnings --env-file-if-exists=.env server.js",
     "dev": "node --no-warnings --watch --env-file-if-exists=.env server.js",
-    "test": "node --test test/api.test.js test/features.test.js test/v2.test.js test/v3.test.js test/v4.test.js test/stories.test.js test/transactions.test.js test/admin-direct.test.js",
+    "test": "node --test test/api.test.js test/features.test.js test/v2.test.js test/v3.test.js test/v4.test.js test/stories.test.js test/transactions.test.js test/admin-direct.test.js test/pwa.test.js test/ads-pacing.test.js",
     "test:pg": "node scripts/test-pg.js",
     "test:rest": "node scripts/test-rest.js",
     "db:setup-sql": "node scripts/build-setup-sql.js",

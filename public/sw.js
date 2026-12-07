@@ -4,7 +4,8 @@ const STATIC = 'tc-static-' + BUILD;
 const PRECACHE = ['/offline', '/manifest.webmanifest', '/logo-192.png', '/logo-64.png', '/icon-512.png'];
 const SENSITIVE = /^\/(api|tc-control)(\/|$)/;
 
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(STATIC).then((c) => c.addAll(PRECACHE))); }); // no skipWaiting: the page asks the user first
+// one missing file must never stop the app from installing
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(STATIC).then((c) => Promise.all(PRECACHE.map((u) => c.add(u).catch(() => {}))))); });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('tc-') && k !== STATIC) await caches.delete(k); await self.clients.claim(); })());
 });

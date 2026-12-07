@@ -1,6 +1,6 @@
 /* PWA glue: service worker registration, update prompt, install prompt, cache clearing on logout. */
 (() => {
-  const TC = window.TC; let deferred = null; let waiting = null;
+  const TC = window.TC; let deferred = window.__tcBIP || null; let waiting = null;
   const say = (m) => { try { TC.toast(m); } catch {} };
   window.TCPWA = {
     canInstall: () => !!deferred,
@@ -18,8 +18,26 @@
       else body = TC.h('p', { class: 'muted small' }, 'Your browser has not offered installation yet. In Chrome or Edge, use the install icon in the address bar or the browser menu → “Install TopChat”. Installing needs HTTPS (or localhost).');
       box.replaceChildren(TC.h('h3', { style: 'margin-top:0' }, 'Install the app'), body); };
     draw(); document.addEventListener('tc-pwa', draw); return box; };
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; document.dispatchEvent(new Event('tc-pwa')); });
-  window.addEventListener('appinstalled', () => { deferred = null; document.dispatchEvent(new Event('tc-pwa')); say('TopChat installed'); });
+  // ---------- install popup: shown at once when TopChat is opened in a browser (not when it is already installed) ----------
+  let installed = false; // the browser only offers installation while the app is NOT installed, so no permanent flag is kept (uninstalling brings the popup back)
+  const seenThisVisit = () => { try { return sessionStorage.getItem('tc_install_later') === '1'; } catch { return false; } };
+  const closePopup = (later) => { const el = document.getElementById('tc-install'); if (el) el.remove(); if (later) { try { sessionStorage.setItem('tc_install_later', '1'); } catch {} } };
+  function installPopup() {
+    const P = window.TCPWA; if (document.getElementById('tc-install') || P.isStandalone() || installed || seenThisVisit() || !document.body) return;
+    const ios = P.isIOS(); if (!ios && !deferred) return; // other browsers: nothing can be installed from here, so no popup
+    const el = document.createElement('div'); el.id = 'tc-install'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Install TopChat');
+    el.innerHTML = '<div class="tci-box"><img src="/logo-192.png" alt="" width="56" height="56"><div class="tci-txt"><strong>Install TopChat</strong><span class="tci-sub"></span></div><div class="tci-btns"><button type="button" class="btn primary tci-go"></button><button type="button" class="btn tci-later">Not now</button></div></div>';
+    el.querySelector('.tci-sub').textContent = ios ? 'Tap the Share button, then “Add to Home Screen”.' : 'Get the full-screen app on your home screen or desktop.';
+    const go = el.querySelector('.tci-go'); go.textContent = ios ? 'Got it' : 'Install';
+    go.onclick = async () => { if (ios) return closePopup(true); const ok = await P.install(); closePopup(!ok); };
+    el.querySelector('.tci-later').onclick = () => closePopup(true);
+    document.body.appendChild(el);
+  }
+  const showSoon = () => { if (document.body) installPopup(); else document.addEventListener('DOMContentLoaded', installPopup, { once: true }); };
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; installed = false; document.dispatchEvent(new Event('tc-pwa')); showSoon(); });
+  window.addEventListener('appinstalled', () => { deferred = null; installed = true; closePopup(false); document.dispatchEvent(new Event('tc-pwa')); say('TopChat installed'); });
+  if (deferred) showSoon();
+  if (window.TCPWA.isIOS() && !window.TCPWA.isStandalone()) showSoon();
   if (!('serviceWorker' in navigator)) return;
   const banner = () => {
     if (document.getElementById('tc-update')) return;

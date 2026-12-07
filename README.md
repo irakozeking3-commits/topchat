@@ -122,3 +122,9 @@ Run `npm test` (48 tests).
 3. Sign in at `/tc-control` with email + password; on first sign-in each admin scans a TOTP authenticator QR code (MFA is mandatory).
 - The first admin becomes the owner (unless an owner already exists), and the public "Create owner account" setup is closed.
 - Admin accounts are always shown as verified. In the admin dashboard → Users, search by `@username`, name or email (exact username matches first) and use the verified button to give or remove the blue tick for any user, without the follower/post/like requirements. Every grant is written to the audit log.
+
+## Ads: external provider + TopChat campaigns
+- `public/ads.js` is the file for your external ads provider: verification meta tags, provider scripts, direct image/video creatives or a `mount()` function for provider-drawn ads. `public/ads.txt` holds your ads.txt lines. Add the provider's web addresses to `ADS_PROVIDER_ORIGINS` (.env / Vercel) so the browser's security policy lets them load.
+- Provider ads appear as a post-style container every 5 posts in the home feed (`feedEvery`; `reelsEvery` / `storiesEvery` are off by default).
+- TopChat campaigns (created in TopChat → Ads) appear every 6 posts, every 5 reels and after every 5 stories (`topchat` block in `public/ads.js`). Advertisers can now choose the "stories" placement.
+- When no ad is available nothing is shown (no placeholder). Story ads can be skipped after 3 seconds.

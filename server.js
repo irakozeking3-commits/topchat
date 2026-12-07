@@ -56,7 +56,8 @@ function readBody(req) {
 }
 const SB_ORIGIN = (() => { try { return process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).origin : ''; } catch { return ''; } })();
 const GA = /^[A-Za-z0-9-]{4,30}$/.test(process.env.GOOGLE_ANALYTICS_ID || '');
-const CSP = `default-src 'self'; img-src 'self' data: blob: ${SB_ORIGIN}${GA ? ' https://www.google-analytics.com' : ''}; media-src 'self' blob: ${SB_ORIGIN} https://*.jamendo.com; style-src 'self' 'unsafe-inline'; script-src 'self'${GA ? ' https://www.googletagmanager.com' : ''}; connect-src 'self' ${SB_ORIGIN}${GA ? ' https://www.google-analytics.com https://region1.google-analytics.com' : ''}; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+const ADS_ORIGINS = String(process.env.ADS_PROVIDER_ORIGINS || '').split(/[\s,]+/).filter((o) => /^https:\/\/[\w.*-]+(:\d+)?$/.test(o)).join(' '); // external ads provider (public/ads.js)
+const CSP = `default-src 'self'; img-src 'self' data: blob: ${SB_ORIGIN} ${ADS_ORIGINS}${GA ? ' https://www.google-analytics.com' : ''}; media-src 'self' blob: ${SB_ORIGIN} https://*.jamendo.com ${ADS_ORIGINS}; style-src 'self' 'unsafe-inline'; script-src 'self'${GA ? ' https://www.googletagmanager.com' : ''} ${ADS_ORIGINS}; connect-src 'self' ${SB_ORIGIN} ${ADS_ORIGINS}${GA ? ' https://www.google-analytics.com https://region1.google-analytics.com' : ''}; worker-src 'self'; manifest-src 'self'; frame-src ${ADS_ORIGINS || "'none'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',

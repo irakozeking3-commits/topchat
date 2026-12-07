@@ -6,8 +6,9 @@
 
   // ---- full-screen story viewer (v2: like, reply/comment, share, pause/resume, viewers, likers, replies, highlights) ----
   const err = (x) => toast(x.message || 'Something went wrong');
+  const adState = { seen: new Set(), served: new Set(), pre: null }; // story-ad pacing for one viewing session
   TC.openStories = async (username, onClose) => {
-    let tray;
+    adState.seen = new Set(); adState.served = new Set(); adState.pre = null; let tray;
     try { tray = (await TC.api.get('/api/stories/tray')).tray || []; } catch (_) { tray = []; }
     const profiles = tray.filter((x) => x.count > 0).map((x) => x.user.username);
     if (!profiles.includes(username)) profiles.push(username);
@@ -59,7 +60,26 @@
     function startMusic(s) { stopMusic(); if (!s.music_url) return; musicOff = false; audio = new Audio(s.music_url); audio.loop = true; audio.preload = 'auto'; musicBtn.hidden = false; audio.addEventListener('playing', paintMusic); audio.addEventListener('pause', paintMusic); const p = audio.play(); paintMusic(); p && p.catch(() => paintMusic()); }
     function close(notify = true) { stopMusic(); clearTimeout(timer); root.remove(); document.removeEventListener('keydown', key); if (notify && onClose) onClose(); }
     function key(e) { if (e.target.tagName === 'INPUT') return; if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === ' ') { e.preventDefault(); paused ? resume(true) : pause(true); } }
-    function go(d) {
+    let adBusy = false; const adsOn = !mine && !hl;
+    // After every N stories (5 by default) an ad is shown between stories, if one is available. No ad -> the next story simply follows.
+    function adGate() {
+      const n = adState.seen.size; if (!n || adState.served.has(n) || !TC.adsDue || !TC.adsDue('stories', n).length) return false;
+      adState.served.add(n); const pre = adState.pre && adState.pre.n === n ? adState.pre.p : TC.storyAdFor(n); adState.pre = null;
+      clearTimeout(timer); const vv = stage.querySelector('video'); vv && vv.pause(); audio && audio.pause();
+      let gone = false; setTimeout(() => { if (!gone) { gone = true; resumeAfterNoAd(); } }, 1500); // no ad ready in time: carry on
+      pre.then((a) => { if (gone) return; gone = true; if (a) showAd(a); else resumeAfterNoAd(); });
+      return true;
+    }
+    function resumeAfterNoAd() { go(1, true); }
+    function showAd(a) {
+      adBusy = true; const done = () => { if (!root.isConnected) return; clearTimeout(tm); layer.remove(); adBusy = false; go(1, true); };
+      const skip = h('button', { class: 'btn sm sv-ad-skip', type: 'button', hidden: true, onclick: done }, 'Skip ›'); setTimeout(() => { skip.hidden = false; }, 3000);
+      const layer = h('div', { class: 'sv-ad' }, h('div', { class: 'sv-adcard' }, a), skip); root.querySelector('.sv-card').append(layer);
+      const tm = setTimeout(done, 15000); const vd = a.querySelector('video'); if (vd) vd.addEventListener('ended', done);
+    }
+    function go(d, skipAd) {
+      if (adBusy) return;
+      if (d > 0 && !skipAd && adsOn && adGate()) return;
       stopMusic(); clearTimeout(timer); paused = false; i += d;
       if (i < 0) {
         if (onPrevProfile) { const move = onPrevProfile; close(false); move(); }
@@ -80,7 +100,8 @@
     const paintLike = (s) => { likeBtn.classList.toggle('on', !!s.liked); likeBtn.setAttribute('aria-pressed', String(!!s.liked)); };
     likeBtn.onclick = async () => { const s = list[i]; const was = s.liked; s.liked = !was; paintLike(s); try { await (was ? TC.api.del : TC.api.post)(`/api/stories/${s.id}/like`); } catch (x) { s.liked = was; paintLike(s); err(x); } };
     function show() {
-      const s = list[i]; held = false; bars.querySelectorAll('i').forEach((x, k) => { x.firstChild.style.transition = 'none'; x.firstChild.style.width = k < i ? '100%' : '0'; });
+      const s = list[i]; held = false; if (adsOn && TC.adsDue) { adState.seen.add(s.id); const n = adState.seen.size; if (TC.adsDue('stories', n).length && !adState.served.has(n) && TC.storyAdFor) adState.pre = { n, p: TC.storyAdFor(n) }; }
+      bars.querySelectorAll('i').forEach((x, k) => { x.firstChild.style.transition = 'none'; x.firstChild.style.width = k < i ? '100%' : '0'; });
       head.querySelector('.time').textContent = TC.ago(s.created_at); cap.textContent = s.media_kind !== 'text' ? s.caption || '' : '';
       const solid = s.bg && s.bg[0] === '#';
       stage.className = 'sv-stage swap' + (s.media_kind === 'text' ? ' txt ' + (solid ? '' : s.bg || 'g1') : ''); stage.style.background = s.media_kind === 'text' && solid ? s.bg : '';
@@ -270,7 +291,7 @@
   // ---- reels ----
   TC.addPage(/^\/reels$/, { auth: true, title: 'Reels' }, async (main) => {
     const feed = h('div', { class: 'reels' }); let offset = 0, busy = false, done = false; const vids = new Set();
-    const sentinel = h('div', { class: 'reel-end' });
+    const sentinel = h('div', { class: 'reel-end' }); let reelCount = 0;
     function reel(p) {
       let liked = p.liked, likes = p.likes;
       const v = h('video', { src: p.media.url, loop: true, playsinline: true, autoplay: true, preload: 'auto' }); v.muted = !TC.mediaSound.get(); vids.add(v); TC.watchVideo(v, 0.5);
@@ -293,7 +314,7 @@
       if (busy || done) return; busy = true;
       try {
         const r = await TC.api.get('/api/reels?offset=' + offset);
-        r.reels.forEach((p, i) => { feed.insertBefore(reel(p), sentinel); if (i % 4 === 3 && TC.adSlot) { const s = h('section', { class: 'reel adreel' }); feed.insertBefore(s, sentinel); TC.adSlot('reels').then((a) => (a ? s.append(a) : s.remove())).catch(() => s.remove()); } });
+        r.reels.forEach((p) => { feed.insertBefore(reel(p), sentinel); TC.adsAfter && TC.adsAfter('reels', ++reelCount, (n) => feed.insertBefore(n, sentinel), (a) => { const s = h('section', { class: 'reel adreel' }); s.append(a); return s; }); });
         if (!r.next_offset) { done = true; if (!feed.querySelector('.reel')) feed.insertBefore(h('div', { class: 'reel empty-reel' }, TC.empty('No reels yet', 'Be the first to share a short video.', h('button', { class: 'btn primary', onclick: () => TC.compose('reel') }, 'Create a reel'))), sentinel); } else offset = r.next_offset;
       } catch (e) { feed.insertBefore(h('div', { class: 'reel' }, TC.empty('Could not load reels', e.message)), sentinel); done = true; }
       busy = false;
