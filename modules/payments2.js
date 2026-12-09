@@ -24,7 +24,7 @@ module.exports = (kit) => {
     if (!r.ok || !r.json || !r.json.access_token) throw new HttpError(502, 'PayPal rejected our credentials.'); ppTok = { t: r.json.access_token, exp: Date.now() + (r.json.expires_in || 300) * 1000 }; return ppTok.t; }
   const ppHeaders = async () => ({ Authorization: 'Bearer ' + await ppToken(), 'Content-Type': 'application/json' });
   async function ppStart(p, info, req, amt) {
-    const base = kit.baseUrl(req); const r = await kit.payHttp(ppBase() + '/v2/checkout/orders', { method: 'POST', headers: { ...(await ppHeaders()), 'PayPal-Request-Id': p.id }, body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ custom_id: p.id, description: String(info.description || 'TopChat').slice(0, 120), amount: { currency_code: 'USD', value: amt.toFixed(2) } }], payment_source: { paypal: { experience_context: { return_url: `${base}/pay-return?p=${p.id}`, cancel_url: `${base}/pay-return?p=${p.id}&cancelled=1`, user_action: 'PAY_NOW', brand_name: 'TopChat' } } } }) });
+    const base = kit.baseUrl(req); const r = await kit.payHttp(ppBase() + '/v2/checkout/orders', { method: 'POST', headers: { ...(await ppHeaders()), 'PayPal-Request-Id': p.id }, body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ custom_id: p.id, description: String(info.description || 'Tokpat').slice(0, 120), amount: { currency_code: 'USD', value: amt.toFixed(2) } }], payment_source: { paypal: { experience_context: { return_url: `${base}/pay-return?p=${p.id}`, cancel_url: `${base}/pay-return?p=${p.id}&cancelled=1`, user_action: 'PAY_NOW', brand_name: 'Tokpat' } } } }) });
     const link = r.json && (r.json.links || []).find((l) => l.rel === 'payer-action' || l.rel === 'approve'); if (!r.ok || !link) throw new HttpError(502, 'PayPal could not start the payment' + (r.json && r.json.message ? ': ' + String(r.json.message).slice(0, 120) : '.'));
     return { ext_ref: r.json.id, ext_url: link.href };
   }
@@ -38,7 +38,7 @@ module.exports = (kit) => {
   // ----- Stripe Checkout -----
   const stripe = (path, opts = {}) => kit.payHttp('https://api.stripe.com' + path, { ...opts, headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded', ...(opts.headers || {}) } });
   async function stStart(p, info, req, amt) {
-    const base = kit.baseUrl(req); const r = await stripe('/v1/checkout/sessions', { method: 'POST', headers: { 'Idempotency-Key': p.id }, body: form({ mode: 'payment', client_reference_id: p.id, success_url: `${base}/pay-return?p=${p.id}`, cancel_url: `${base}/pay-return?p=${p.id}&cancelled=1`, 'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': Math.round(amt * 100), 'line_items[0][price_data][product_data][name]': String(info.description || 'TopChat').slice(0, 120), 'metadata[payment_id]': p.id, expires_at: Math.floor(Date.now() / 1000) + 3600 }) });
+    const base = kit.baseUrl(req); const r = await stripe('/v1/checkout/sessions', { method: 'POST', headers: { 'Idempotency-Key': p.id }, body: form({ mode: 'payment', client_reference_id: p.id, success_url: `${base}/pay-return?p=${p.id}`, cancel_url: `${base}/pay-return?p=${p.id}&cancelled=1`, 'line_items[0][quantity]': 1, 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': Math.round(amt * 100), 'line_items[0][price_data][product_data][name]': String(info.description || 'Tokpat').slice(0, 120), 'metadata[payment_id]': p.id, expires_at: Math.floor(Date.now() / 1000) + 3600 }) });
     if (!r.ok || !r.json || !r.json.url) throw new HttpError(502, 'Stripe could not start the payment' + (r.json && r.json.error ? ': ' + String(r.json.error.message).slice(0, 120) : '.')); return { ext_ref: r.json.id, ext_url: r.json.url };
   }
   async function stStatus(p) {
@@ -49,7 +49,7 @@ module.exports = (kit) => {
   // ----- Flutterwave (hosted checkout) -----
   async function flwStart(p, info, req, user) {
     const base = kit.baseUrl(req); const amt = Number(p.ext_amount); const em = db.prepare('SELECT email FROM users WHERE id=?').get(user.id);
-    const r = await kit.payHttp('https://api.flutterwave.com/v3/payments', { method: 'POST', headers: { Authorization: 'Bearer ' + env.FLW_SECRET_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ tx_ref: p.id, amount: amt, currency: flwCur(), redirect_url: `${base}/pay-return?p=${p.id}`, customer: { email: em && em.email, name: user.full_name }, customizations: { title: 'TopChat', description: String(info.description || '').slice(0, 100) } }) });
+    const r = await kit.payHttp('https://api.flutterwave.com/v3/payments', { method: 'POST', headers: { Authorization: 'Bearer ' + env.FLW_SECRET_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ tx_ref: p.id, amount: amt, currency: flwCur(), redirect_url: `${base}/pay-return?p=${p.id}`, customer: { email: em && em.email, name: user.full_name }, customizations: { title: 'Tokpat', description: String(info.description || '').slice(0, 100) } }) });
     if (!r.ok || !r.json || !r.json.data || !r.json.data.link) throw new HttpError(502, 'Flutterwave could not start the payment' + (r.json && r.json.message ? ': ' + String(r.json.message).slice(0, 120) : '.')); return { ext_ref: p.id, ext_url: r.json.data.link };
   }
   async function flwStatus(p) {

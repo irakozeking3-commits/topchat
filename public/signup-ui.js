@@ -93,7 +93,7 @@
       fld('Password (8+ characters)', pw), fld('Confirm password', pw2),
       h('label', { class: 'check', style: 'margin-bottom:14px' }, terms, h('span', {}, 'I accept the ', TC.link('/terms', { style: 'text-decoration:underline' }, 'Terms & Policies'), ' and ', TC.link('/privacy', { style: 'text-decoration:underline' }, 'Privacy Policy'))), err, btn);
     apply(); updateAge();
-    root.append(h('div', { class: 'authwrap' }, h('div', { class: 'card' }, TC.i18n && TC.i18n.button ? h('div', { class: 'auth-lang', 'data-notranslate': '' }, TC.i18n.button()) : null, h('div', { class: 'brand', style: 'padding:0 0 14px' }, TC.logo(34), 'TopChat'), h('h2', { style: 'margin:0 0 16px' }, 'Create your account'), form,
+    root.append(h('div', { class: 'authwrap' }, h('div', { class: 'card' }, TC.i18n && TC.i18n.button ? h('div', { class: 'auth-lang', 'data-notranslate': '' }, TC.i18n.button()) : null, h('div', { class: 'brand', style: 'padding:0 0 14px' }, TC.logo(34), 'Tokpat'), h('h2', { style: 'margin:0 0 16px' }, 'Create your account'), form,
       h('p', { class: 'small muted center' }, 'Already registered? ', TC.link('/login', { style: 'text-decoration:underline' }, 'Log in')), TC.providerButtons ? TC.providerButtons(true) : null)));
   }
   TC.signupPage = signupPage;

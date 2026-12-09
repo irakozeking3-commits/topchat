@@ -1,4 +1,4 @@
-# TopChat
+# Tokpat
 
 Social feed, stories, reels, messaging (floating messenger + full Messages page with photo/video/file sending), marketplace (purchase requests, MTN MoMo / Airtel Money payment), user-created ads, creator monetization with wallet and withdrawals, Gemini AI assistant, and a hidden admin portal.
 Zero npm dependencies. Needs **Node.js 22.13 or newer**.
@@ -123,8 +123,16 @@ Run `npm test` (48 tests).
 - The first admin becomes the owner (unless an owner already exists), and the public "Create owner account" setup is closed.
 - Admin accounts are always shown as verified. In the admin dashboard → Users, search by `@username`, name or email (exact username matches first) and use the verified button to give or remove the blue tick for any user, without the follower/post/like requirements. Every grant is written to the audit log.
 
-## Ads: external provider + TopChat campaigns
+## Ads: external provider + Tokpat campaigns
 - `public/ads.js` is the file for your external ads provider: verification meta tags, provider scripts, direct image/video creatives or a `mount()` function for provider-drawn ads. `public/ads.txt` holds your ads.txt lines. Add the provider's web addresses to `ADS_PROVIDER_ORIGINS` (.env / Vercel) so the browser's security policy lets them load.
 - Provider ads appear as a post-style container every 5 posts in the home feed (`feedEvery`; `reelsEvery` / `storiesEvery` are off by default).
-- TopChat campaigns (created in TopChat → Ads) appear every 6 posts, every 5 reels and after every 5 stories (`topchat` block in `public/ads.js`). Advertisers can now choose the "stories" placement.
+- Tokpat campaigns (created in Tokpat → Ads) appear every 6 posts, every 5 reels and after every 5 stories (`topchat` block in `public/ads.js`). Advertisers can now choose the "stories" placement.
 - When no ad is available nothing is shown (no placeholder). Story ads can be skipped after 3 seconds.
+
+
+## v1.10 — finance, trust, boosts, marketplace
+- **Finance:** 65% of valid ad revenue is shared among monetized creators by valid views; 35% goes to the two owners equally (private owner wallets). Daily automatic settlement, double-entry ledger, integrity audit, automatic payouts with auto-refund on failure. No admin confirmation.
+- **Marketplace trust (escrow):** buyer pays into escrow; seller ships; buyer confirms with the delivery code or funds auto-release after `order_confirm_days`; if the seller never ships the buyer is refunded automatically; disputes resolve automatically by deadlines.
+- **Boost:** owners can boost a post, reel or product (during upload, from the post menu, or from the product page); paid like an ad and shown as a sponsored item in feeds/reels.
+- Marketplace: category header, all products with Buy, search by name, filters for location, country and seller-set place. 30 more post/story backgrounds. Double-click a home video to open it in Reels. Verified tick shown on reels, messages, notifications, comments.
+- Database: apply `supabase/migrations/20261208000000_v1_10.sql` (or the rebuilt `SETUP_ALL.sql`). Not yet run against a real Supabase project.

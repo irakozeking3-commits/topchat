@@ -1,4 +1,4 @@
--- TopChat: two administrator accounts, created directly in Supabase. Run once in Supabase -> SQL Editor. Safe to re-run (it resets these two admins).
+-- Tokpat: two administrator accounts, created directly in Supabase. Run once in Supabase -> SQL Editor. Safe to re-run (it resets these two admins).
 -- Sign in at /tc-control with the email + password. The first sign-in asks each admin to scan an authenticator (TOTP) QR code.
 DO $$
 DECLARE

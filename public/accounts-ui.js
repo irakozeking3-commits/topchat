@@ -20,7 +20,7 @@
             onclick: () => { if (isMe) return m.close(); m.close(); go(a.username); } }, avatar(a, 'sm'), h('div', { class: 'meta' }, h('div', { class: 'nm', 'data-notranslate': '' }, a.username), h('div', { class: 'pv', 'data-notranslate': '' }, a.full_name || ''))),
           isMe ? h('span', { class: 'pill' }, 'Current') : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ' + a.username, onclick: () => { write(read().filter((x) => x.username !== a.username)); draw(); } }, '✕')); }),
       h('button', { class: 'btn', type: 'button', style: 'width:100%;margin-top:10px', onclick: () => { m.close(); go(''); } }, 'Log in to another account'),
-      h('p', { class: 'muted small' }, 'For your security TopChat never saves passwords here. You will be asked for the password of the account you switch to.')); };
+      h('p', { class: 'muted small' }, 'For your security Tokpat never saves passwords here. You will be asked for the password of the account you switch to.')); };
     m = TC.modal('Switch account', body); draw();
   };
   function go(username) {

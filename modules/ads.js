@@ -32,9 +32,9 @@ module.exports = (kit) => {
   route('GET', '/api/ads/pricing', () => {
     const r = rates();
     return { rates: r, packages: PACKAGES.map((v) => ({ views: v, image: price('image', v), video: price('video', v) })), placements: PLACEMENTS,
-      notes: ['Prices are shown in US dollars and charged in Rwandan francs at the exchange rate above.', 'Mobile-money providers may charge their own transaction fees to you; TopChat adds no extra fee at checkout.',
-        'You pay only after your ad is approved. You are billed for valid views only (see how views are counted below); the whole package is paid up front.', 'If you end a campaign early, the price of the views not delivered is returned to your mobile-money account after review.',
-        'Targeting is limited to placement for now. TopChat does not collect user locations, so location targeting is not offered.'],
+      notes: ['Prices are shown in US dollars and charged in Rwandan francs at the exchange rate above.', 'Mobile-money providers may charge their own transaction fees to you; Tokpat adds no extra fee at checkout.',
+        'Your ad is approved automatically. You pay, we verify the payment with the provider, and it starts right away. You are billed for valid views only (see how views are counted below); the whole package is paid up front.', 'If you end a campaign early, the price of the views not delivered is returned to your mobile-money account after review.',
+        'Targeting is limited to placement for now. Tokpat does not collect user locations, so location targeting is not offered.'],
       measurement: { image: 'A valid image view = the ad was at least 50% visible for 1 second, counted once per person per 24 hours.', video: 'A valid video view = at least 3 seconds played while at least 50% visible, counted once per person per 24 hours. Starts and completions are reported separately.',
         excluded: 'Your own views, repeat views within 24 hours, views from accounts younger than 5 minutes, automated traffic, and anything rate-limited are not billed.' } };
   });
@@ -69,6 +69,33 @@ module.exports = (kit) => {
     const r = db.prepare('INSERT INTO ad_campaigns(user_id,format,title,body,link_url,product_id,media_id,media_url,placements,target_views,price_rwf,price_usd,rate_usd_per_1000,usd_to_rwf) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(c.user.id, format, title, body, link, b.product_id ? int(b.product_id) : null, m.id, m.url, pl.join(','), views, pr.rwf, String(pr.usd), String(pr.rate_usd_per_1000), String(pr.usd_to_rwf));
     if (c.user.role === 'user') db.prepare("UPDATE users SET role='advertiser' WHERE id=?").run(c.user.id);
+    // No manual review: the automatic checks above passed, so the campaign is approved at once. It goes live when the server verifies the payment.
+    db.prepare("UPDATE ad_campaigns SET status='approved', reviewed_at=unixepoch() WHERE id=? AND status='pending_review'").run(Number(r.lastInsertRowid));
+    return { campaign: shape(db.prepare('SELECT * FROM ad_campaigns WHERE id=?').get(Number(r.lastInsertRowid))) };
+  });
+  // Boost: promote your own post, reel or product as a sponsored item in feeds/reels. Same price, payment and automatic approval as any ad.
+  route('POST', '/api/ads/boost', (c) => {
+    on(); if (c.user.status === 'restricted') throw forbidden('Your account is restricted.');
+    if (!A.rateLimit('adcreate:' + c.user.id, 20, 86400e3)) throw new HttpError(429, 'Too many campaigns today.');
+    const b = c.body; const views = Number(b.target_views); if (!Number.isInteger(views) || views < 1000 || views % 1000 !== 0 || views > 1000000) throw bad('Choose between 1,000 and 1,000,000 valid views, in steps of 1,000.');
+    const base = (process.env.PUBLIC_URL || 'http://localhost:' + (process.env.PORT || 3000)).replace(/\/+$/, '');
+    let format, title, body, link, mediaId, mediaUrl, productId = null, pl = ['feed'];
+    if (b.post_id) {
+      const p = db.prepare("SELECT id, body, image_url, media_kind, media_id, is_reel FROM posts WHERE id=? AND user_id=? AND status='published'").get(int(b.post_id, 'post'), c.user.id);
+      if (!p) throw bad('You can only boost your own published post.');
+      if (!p.image_url || !['image', 'video'].includes(p.media_kind)) throw bad('Only posts with a photo or video can be boosted.');
+      format = p.media_kind; title = (String(p.body || '').trim().split(/\n/)[0] || (p.is_reel ? 'Watch this reel' : 'Check out this post')).slice(0, 80); body = String(p.body || '').trim().slice(0, 300);
+      link = base + '/post/' + p.id; mediaId = p.media_id; mediaUrl = p.image_url; if (p.is_reel) pl = ['feed', 'reels'];
+    } else if (b.product_id) {
+      const p = db.prepare("SELECT p.id, p.title, p.description, (SELECT url FROM product_images i WHERE i.product_id=p.id ORDER BY position LIMIT 1) image, (SELECT media_id FROM product_images i WHERE i.product_id=p.id ORDER BY position LIMIT 1) mid FROM products p JOIN shops s ON s.id=p.shop_id WHERE p.id=? AND s.owner_id=? AND p.status='active'").get(int(b.product_id, 'product'), c.user.id);
+      if (!p) throw bad('You can only boost your own active product.'); if (!p.image) throw bad('Add a photo to this product before boosting it.');
+      format = 'image'; title = p.title.slice(0, 80); body = String(p.description || '').slice(0, 300); link = base + '/product/' + p.id; mediaId = p.mid; mediaUrl = p.image; productId = p.id;
+    } else throw bad('Choose a post, reel or product to boost.');
+    const t = (title + ' ' + body).toLowerCase(); const banned = setting('prohibited_terms', '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).find((w) => t.includes(w)); if (banned) throw bad(`Ads mentioning "${banned}" are not allowed.`);
+    const pr = price(format, views);
+    const r = db.prepare("INSERT INTO ad_campaigns(user_id,format,title,body,link_url,product_id,media_id,media_url,placements,target_views,price_rwf,price_usd,rate_usd_per_1000,usd_to_rwf,status,reviewed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'approved',unixepoch())")
+      .run(c.user.id, format, title, body, link, productId, mediaId || null, mediaUrl, pl.join(','), views, pr.rwf, String(pr.usd), String(pr.rate_usd_per_1000), String(pr.usd_to_rwf));
+    if (c.user.role === 'user') db.prepare("UPDATE users SET role='advertiser' WHERE id=?").run(c.user.id);
     return { campaign: shape(db.prepare('SELECT * FROM ad_campaigns WHERE id=?').get(Number(r.lastInsertRowid))) };
   });
   route('GET', '/api/ads/campaigns', (c) => ({ campaigns: db.prepare('SELECT * FROM ad_campaigns WHERE user_id=? ORDER BY id DESC LIMIT 100').all(c.user.id).map((x) => shape(x)) }));
@@ -95,10 +122,10 @@ module.exports = (kit) => {
     refunds: db.prepare("SELECT id, source_id campaign_id, amount_rwf, reason, status, reference, created_at, processed_at FROM refunds WHERE source='ad' AND user_id=? ORDER BY id DESC").all(c.user.id) }));
 
   kit.payables.ad = {
-    resolve(user, id) { const a = db.prepare("SELECT * FROM ad_campaigns WHERE id=? AND user_id=? AND status='approved' AND paid=0").get(id, user.id); if (!a) throw bad('This campaign is not waiting for payment.'); return { amount_rwf: a.price_rwf, description: 'TopChat ad ' + id }; },
+    resolve(user, id) { const a = db.prepare("SELECT * FROM ad_campaigns WHERE id=? AND user_id=? AND status='approved' AND paid=0").get(id, user.id); if (!a) throw bad('This campaign is not waiting for payment.'); return { amount_rwf: a.price_rwf, description: 'Tokpat ad ' + id }; },
     onSuccess(p) { const a = db.prepare('SELECT * FROM ad_campaigns WHERE id=?').get(p.ref_id); if (!a) return;
-      if (a.status === 'approved' && !a.paid) { db.prepare("UPDATE ad_campaigns SET paid=1, status='active', started_at=unixepoch() WHERE id=?").run(a.id); notifySystem(a.user_id, 'ad_paid', `Payment received. Your ad "${a.title}" is now live.`, '/ads'); }
-      else db.prepare("INSERT OR IGNORE INTO refunds(source,source_id,user_id,amount_rwf,reason) VALUES ('ad',?,?,?,?)").run(a.id, a.user_id, p.amount_rwf, 'Payment arrived when the campaign was not payable'); },
+      if (a.status === 'approved' && !a.paid) { db.prepare("UPDATE ad_campaigns SET paid=1, status='active', started_at=unixepoch() WHERE id=?").run(a.id); kit.fin.adPaid({ ...a, status: 'active' }, p); notifySystem(a.user_id, 'ad_paid', `Payment received. Your ad "${a.title}" is now live.`, '/ads'); }
+      else { db.prepare("INSERT OR IGNORE INTO refunds(source,source_id,user_id,amount_rwf,reason) VALUES ('ad',?,?,?,?)").run(a.id, a.user_id, p.amount_rwf, 'Payment arrived when the campaign was not payable'); kit.fin.adPaid({ ...a, status: 'not_payable' }, p); } },
     onFail() {},
   };
 
@@ -118,7 +145,7 @@ module.exports = (kit) => {
     for (let i = 0; i < rows.length; i++) { pick -= weights[i]; if (pick <= 0) { a = rows[i]; break; } }
     let host = ''; try { host = new URL(a.link_url).host; } catch { /* ignore */ }
     return { ad: { id: a.id, format: a.format, title: a.title, body: a.body, media_url: a.media_url, link_host: host, sponsor: a.full_name, token: mkToken(a.id, me),
-      why: 'You are seeing this because the advertiser chose the ' + placement + ' placement. TopChat does not use your private messages or your location to choose ads.' } };
+      why: 'You are seeing this because the advertiser chose the ' + placement + ' placement. Tokpat does not use your private messages or your location to choose ads.' } };
   });
   route('POST', '/api/ads/event', (c) => {
     const t = readToken(c.body.token); const ev = String(c.body.event || ''); const ms = Math.max(0, Math.min(600000, Number(c.body.ms) || 0));
@@ -187,7 +214,7 @@ module.exports = (kit) => {
       db.prepare("UPDATE ad_campaigns SET status='approved', reviewed_at=unixepoch(), reject_reason=NULL WHERE id=?").run(id);
       notifySystem(a.user_id, 'ad_approved', `Your ad "${a.title}" was approved. Pay RWF ${a.price_rwf.toLocaleString('en-US')} to start it.`, '/ads');
     } else if (action === 'reject') {
-      if (a.status !== 'pending_review') throw bad('Only campaigns waiting for review can be rejected.'); const reason = clip(c.body.reason, 300, 'Reason');
+      if (!['pending_review', 'approved', 'active', 'paused'].includes(a.status)) throw bad('This campaign cannot be removed.'); const reason = clip(c.body.reason, 300, 'Reason');
       db.prepare("UPDATE ad_campaigns SET status='rejected', reviewed_at=unixepoch(), reject_reason=? WHERE id=?").run(reason, id);
       notifySystem(a.user_id, 'ad_rejected', `Your ad "${a.title}" was not approved: ${reason}. You can appeal from the Ads page.`, '/ads');
     } else if (action === 'pause') { if (a.status !== 'active') throw bad('Only running campaigns can be paused.'); db.prepare("UPDATE ad_campaigns SET status='paused', paused_by='admin' WHERE id=?").run(id); notifySystem(a.user_id, 'ad_paused', `An administrator paused your ad "${a.title}".`, '/ads'); }

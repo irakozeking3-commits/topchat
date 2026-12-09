@@ -3,7 +3,7 @@
 // Create flow: choose Post / Story / Reel, then Text / Photo / Video. Uploads go browser -> Supabase via signed URL.
 (function () {
   const { h, icon, toast } = TC;
-  const BGS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'];
+  const BGS = ['g1','g2','g3','g4','g5','g6','g7','g8','g9','g10','g11','g12','g13','g14','g15','g16','g17','g18','g19','g20','g21','g22','g23','g24','g25','g26','g27','g28','g29','g30','g31','g32','g33','g34','g35','g36'];
   const COLORS = ['#ffffff', '#111827', '#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c'];
 
   TC.compose = (start) => {
@@ -119,6 +119,8 @@
       const itemList = h('div', { class: 'tc-compose-items', 'aria-label': 'Post item order' });
       const textSlidesToggle = h('label', { class: 'ss-check tc-text-slides' }, h('input', { type: 'checkbox' }), ' Include text slides (separate slides with a line containing ---)');
       const textSlidesFirst = h('label', { class: 'ss-check tc-text-slides' }, h('input', { type: 'checkbox', checked: true }), ' Put text slides before media');
+      const boostBox = h('label', { class: 'ss-check tc-boost' }, h('input', { type: 'checkbox' }), ' Boost this after posting (promote it to more people, paid like an ad)');
+      let boostTarget = null;
       const err = h('div', { class: 'err', role: 'alert' });
       const prog = TC.progress('Uploading…');
       prog.el.hidden = true;
@@ -491,7 +493,7 @@
                 document.dispatchEvent(
                   new CustomEvent('tc:posted', { detail: r.post })
                 );
-                toast('Posted');
+                toast('Posted'); if (boostBox.querySelector('input').checked && needMedia) boostTarget = { post_id: r.post.id, label: 'post', format: r.post.media ? r.post.media.kind : 'image' };
               } else if (cfg.type === 'reel') {
                 const r = await TC.api.post('/api/posts', {
                   body: ta.value,
@@ -502,7 +504,7 @@
                 document.dispatchEvent(
                   new CustomEvent('tc:posted', { detail: r.post })
                 );
-                toast('Reel published');
+                toast('Reel published'); if (boostBox.querySelector('input').checked) boostTarget = { post_id: r.post.id, label: 'reel', format: 'video' };
               } else {
                 await TC.api.post('/api/stories', {
                   caption: ta.value,
@@ -516,6 +518,7 @@
               }
 
               m.close();
+              if (boostTarget && TC.boost) TC.boost(boostTarget);
             } catch (x) {
               err.textContent = x.message;
               go.disabled = false;
@@ -559,6 +562,7 @@
           : null,
 
         itemList,
+        (cfg.type === 'reel' || (cfg.type === 'post' && needMedia)) && TC.boost ? boostBox : null,
         cfg.type === 'post' ? h('div', {}, textSlidesToggle, needMedia ? textSlidesFirst : null) : null,
         prev,
         ta,

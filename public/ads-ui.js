@@ -71,7 +71,7 @@
     const mo = new MutationObserver(() => { if (!document.body.contains(el)) { io.disconnect(); mo.disconnect(); clearTimeout(t0); } }); setTimeout(() => mo.observe(document.body, { childList: true, subtree: true }), 500);
     return el;
   };
-  // Which ad sources are due after the n-th item of a placement. External: every `<placement>Every` (feed 5). TopChat campaigns: feed 6, reels 5, stories 5.
+  // Which ad sources are due after the n-th item of a placement. External: every `<placement>Every` (feed 5). Tokpat campaigns: feed 6, reels 5, stories 5.
   TC.adsDue = (placement, n) => {
     const cf = A(); const own = cf.topchat || {}; const out = [];
     const ext = freq(cf[placement + 'Every'], placement === 'feed' ? 5 : 0); const tc = freq(own[placement + 'Every'], { feed: 6, reels: 5, stories: 5 }[placement] || 0);
@@ -85,21 +85,34 @@
       fillAd(placement, kind).then((a) => { if (a) anchor.replaceWith(wrapAd ? wrapAd(a) : a); else anchor.remove(); }).catch(() => anchor.remove());
     }
   };
-  // Stories: the first available ad for the n-th story (external first, then TopChat campaigns), or null.
+
+  // Boost a post, reel or product: choose how many valid views, then pay like any ad. It is approved automatically and starts when the payment is verified.
+  TC.boost = async (t) => {
+    let pr; try { pr = await TC.api.get('/api/ads/pricing'); } catch (x) { return TC.toast(x.message); }
+    const fmt = t.format === 'video' ? 'video' : 'image'; let views = pr.packages[0].views; const price = h('div', { class: 'biz-quote' }); const e = h('div', { class: 'err', role: 'alert' });
+    const R = (n) => TC.fmt.rwf(n); const calc = () => { const p = (pr.packages.find((k) => k.views === views) || { [fmt]: { usd: Math.round(views / 1000 * pr.rates[fmt] * 100) / 100, rwf: Math.ceil(Math.round(views / 1000 * pr.rates[fmt] * 100) / 100 * pr.rates.usd_to_rwf) } })[fmt]; price.replaceChildren('Total: ', h('b', {}, R(p.rwf)), ' (US$ ' + p.usd + ')'); };
+    const pk = h('div', { class: 'mk-chips' }); const draw = () => { pk.replaceChildren(...pr.packages.map((p) => h('button', { type: 'button', class: 'mk-chip' + (views === p.views ? ' on' : ''), onclick: () => { views = p.views; draw(); calc(); } }, p.views.toLocaleString() + ' views'))); }; draw(); calc();
+    const go = h('button', { class: 'btn primary', style: 'width:100%', onclick: async () => { go.disabled = true; e.textContent = '';
+      try { const r = await TC.api.post('/api/ads/boost', { post_id: t.post_id, product_id: t.product_id, target_views: views }); m.close(); const c = r.campaign;
+        if (await TC.pay({ purpose: 'ad', ref_id: c.id, amount_rwf: c.price_rwf, title: 'Pay to boost your ' + (t.label || 'item') })) TC.toast('Boost paid. It starts showing as a sponsored item now.'); else TC.toast('Boost saved. Pay from Ads manager > Campaigns to start it.');
+      } catch (x) { e.textContent = x.message; go.disabled = false; } } }, 'Boost and pay');
+    const m = TC.modal('Boost your ' + (t.label || 'item'), h('div', {}, h('p', { class: 'muted small' }, 'Your ' + (t.label || 'item') + ' will appear as a sponsored item in other people\'s feeds. You pay once; only valid views count (not your own, repeats or bots).'), pk, price, e, go));
+  };
+  // Stories: the first available ad for the n-th story (external first, then Tokpat campaigns), or null.
   TC.storyAdFor = async (n) => { for (const kind of TC.adsDue('stories', n)) { const a = await fillAd('stories', kind).catch(() => null); if (a) return a; } return null; };
 
   // =====================  /ads  =====================
-  const STATUS = { pending_review: ['In review', ''], approved: ['Approved — pay to start', 'ok'], active: ['Running', 'ok'], paused: ['Paused', ''], completed: ['Completed', ''], rejected: ['Rejected', 'bad'], ended: ['Ended', ''] };
+  const STATUS = { pending_review: ['In review', ''], approved: ['Ready — pay to start', 'ok'], active: ['Running', 'ok'], paused: ['Paused', ''], completed: ['Completed', ''], rejected: ['Rejected', 'bad'], ended: ['Ended', ''] };
   page(/^\/ads$/, async (main) => {
     let tab = new URLSearchParams(location.search).get('tab') || 'campaigns'; const body = h('div', {});
     const tabs = h('div', { class: 'tabs' }, [['campaigns', 'Campaigns'], ['create', 'Create ad'], ['billing', 'Billing']].map(([k, l]) => h('button', { class: 'tab' + (k === tab ? ' on' : ''), 'data-k': k, onclick: () => { tab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); draw(); } }, l)));
     const draw = () => (tab === 'create' ? createTab(body, () => { tab = 'campaigns'; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); draw(); }) : tab === 'billing' ? billingTab(body) : campaignsTab(body));
-    main.append(wrap(TC.pageHead('Ads manager', { fallback: '/home' }), h('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Reach people on TopChat. You pay with MTN MoMo or Airtel Money only after your ad is approved, and only valid views count.'), tabs, body)); draw();
+    main.append(wrap(TC.pageHead('Ads manager', { fallback: '/home' }), h('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Reach people on Tokpat. You pay with MTN MoMo or Airtel Money only after your ad is approved, and only valid views count.'), tabs, body)); draw();
   }, 'Ads');
   async function campaignsTab(box) {
     box.replaceChildren(skeleton(1));
     try {
-      const r = await TC.api.get('/api/ads/campaigns'); if (!r.campaigns.length) return box.replaceChildren(empty('No ads yet', 'Create your first ad. It goes to review, then you pay to start.', h('button', { class: 'btn primary', onclick: () => box.parentNode.querySelector('[data-k=create]').click() }, 'Create ad')));
+      const r = await TC.api.get('/api/ads/campaigns'); if (!r.campaigns.length) return box.replaceChildren(empty('No ads yet', 'Create your first ad. You pay, we verify the payment, and it starts automatically.', h('button', { class: 'btn primary', onclick: () => box.parentNode.querySelector('[data-k=create]').click() }, 'Create ad')));
       box.replaceChildren(...r.campaigns.map((c) => campaignCard(c, () => campaignsTab(box))));
     } catch (e) { box.replaceChildren(empty('Unavailable', e.message)); }
   }
@@ -157,6 +170,19 @@
 
   // =====================  /wallet  =====================
   const APP = { pending: 'Waiting for admin review', approved: 'Approved', rejected: 'Not approved', suspended: 'Stopped by an administrator' };
+
+  // Shared by the creator wallet and the owner wallet: pick a payout method, fill its fields, returns { node, get() }.
+  TC.payoutForm = (methods) => {
+    const usable = (methods || []).filter((m) => m.configured); const state = { id: usable[0] && usable[0].id }; const vals = {}; const box = h('div', {});
+    const draw = () => {
+      const m = usable.find((x) => x.id === state.id); if (!m) { box.replaceChildren(h('p', { class: 'notice' }, 'No payout method is set up on this server yet. The owner needs to add provider keys (see the Integrations page).')); return; }
+      box.replaceChildren(h('div', { class: 'provs' }, usable.map((x) => h('button', { type: 'button', class: 'prov' + (x.id === state.id ? ' on' : ''), onclick: () => { state.id = x.id; draw(); } }, x.label))),
+        m.experimental ? h('p', { class: 'muted small' }, 'This method is new: test it with a small amount first.') : null,
+        ...m.fields.map((f) => { const inp = f.type === 'select' ? h('select', { class: 'input', onchange: (e) => { vals[f.name] = e.target.value; } }, (f.options || []).map((o) => h('option', { value: o }, o))) : h('input', { class: 'input', type: f.type || 'text', placeholder: f.placeholder || '', value: vals[f.name] || '', oninput: (e) => { vals[f.name] = e.target.value; } });
+          if (f.type === 'select' && f.options && f.options.length && vals[f.name] === undefined) vals[f.name] = f.options[0]; return field(f.label, inp); }));
+    };
+    draw(); return { node: box, get: () => ({ method: state.id, details: { ...vals } }), usable: usable.length };
+  };
   page(/^\/wallet$/, async (main) => {
     const box = wrap(TC.pageHead('Wallet & monetization', { fallback: '/home' }), skeleton(1)); main.append(box);
     async function load() {
@@ -168,14 +194,15 @@
           a ? h('p', {}, h('span', { class: 'pill ' + (a.status === 'approved' ? 'ok' : a.status === 'pending' ? '' : 'bad') }, APP[a.status] || a.status), a.note ? h('span', { class: 'muted small' }, '  ' + a.note) : null) : null,
           h('p', { class: 'muted small' }, `To apply you need ${TC.fmt.num(m.min_followers)} followers and ${TC.fmt.num(m.min_likes)} total likes on your posts. An administrator reviews every application.`), bar('Followers', m.followers, m.min_followers), bar('Likes', m.likes, m.min_likes), e,
           (!a || a.status === 'rejected') ? h('button', { class: 'btn primary', disabled: !m.eligible || !m.enabled, onclick: async () => { try { await TC.api.post('/api/monetization/apply'); toast('Application sent'); load(); } catch (x) { e.textContent = x.message; } } }, m.eligible ? 'Apply for monetization' : 'Not eligible yet') : null);
-        const prov = { v: 'mtn' }; const amt = h('input', { class: 'input', type: 'number', min: w.min_withdrawal_rwf, placeholder: 'Amount (RWF)' }); const ph = h('input', { class: 'input', type: 'tel', placeholder: '078 123 4567' }); const we = h('div', { class: 'err' });
-        const wd = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Wallet'), h('div', { class: 'biz-bal' }, R(w.balance_rwf)), h('p', { class: 'muted small' }, 'Earnings from tips and shop sales. Withdrawals are reviewed and paid manually by the TopChat owner to your mobile-money number; this is not instant.'),
-          w.can_withdraw ? h('div', {}, h('div', { class: 'provs' }, ['mtn', 'airtel'].map((p) => h('button', { class: 'prov ' + p + (prov.v === p ? ' on' : ''), 'data-p': p, onclick: (ev) => { prov.v = p; wd.querySelectorAll('.prov').forEach((b) => b.classList.toggle('on', b.dataset.p === p)); } }, p === 'mtn' ? 'MTN MoMo' : 'Airtel Money'))), field('Amount', amt, 'Minimum ' + R(w.min_withdrawal_rwf)), field('Mobile money number', ph), we,
-            h('button', { class: 'btn primary', onclick: async () => { we.textContent = ''; try { await TC.api.post('/api/wallet/withdraw', { amount: Number(amt.value), provider: prov.v, phone: ph.value }); toast('Withdrawal requested'); load(); } catch (x) { we.textContent = x.message; } } }, 'Request withdrawal'))
-            : h('p', { class: 'notice' }, 'Withdrawals unlock when you are an approved creator or have a shop.'));
+        const amt = h('input', { class: 'input', type: 'number', min: w.min_withdrawal_rwf, placeholder: 'Amount (RWF)' }); const pw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Your password' }); const we = h('div', { class: 'err' }); const pf = TC.payoutForm(w.methods);
+        const wd = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Wallet'), h('div', { class: 'biz-bal' }, R(w.balance_rwf)), h('p', { class: 'muted small' }, 'Your earnings: your share of ad revenue, tips and shop sales. Only you can withdraw this money, and it is paid automatically from the Tokpat account to the method you choose. No one has to approve it.'),
+          w.can_withdraw && pf.usable ? h('div', {}, pf.node, field('Amount', amt, 'Minimum ' + R(w.min_withdrawal_rwf)), field('Confirm with your password', pw), we,
+            h('button', { class: 'btn primary', onclick: async (ev) => { we.textContent = ''; ev.target.disabled = true; try { await TC.api.post('/api/wallet/withdraw', { amount: Number(amt.value), password: pw.value, ...pf.get() }); toast('Withdrawal started'); load(); } catch (x) { we.textContent = x.message; ev.target.disabled = false; } } }, 'Withdraw'))
+            : w.can_withdraw ? pf.node : h('p', { class: 'notice' }, 'Withdrawals unlock when you are a monetized creator or have a shop.'));
         const sec = (t, node) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, t), node);
         box.replaceChildren(TC.pageHead('Wallet & monetization', { fallback: '/home' }), mon, wd,
-          sec('Withdrawals', w.withdrawals.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Date', 'Amount', 'To', 'Status', 'Reference'].map((x) => h('th', {}, x)))), h('tbody', {}, w.withdrawals.map((x) => h('tr', {}, h('td', {}, TC.fmt.dt(x.created_at)), h('td', {}, R(x.amount_rwf)), h('td', {}, x.provider.toUpperCase()), h('td', {}, x.status + (x.note ? ' — ' + x.note : '')), h('td', {}, x.reference || '–')))))) : h('p', { class: 'muted' }, 'No withdrawals yet.')),
+          sec('Withdrawals', w.payouts.length || w.withdrawals.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Date', 'Amount', 'To', 'Status'].map((x) => h('th', {}, x)))), h('tbody', {}, [...w.payouts.map((x) => h('tr', {}, h('td', {}, TC.fmt.dt(x.created_at)), h('td', {}, R(x.amount_rwf) + (x.currency !== 'RWF' ? ` (${x.ext_amount} ${x.currency})` : '')), h('td', {}, x.label), h('td', {}, ({ queued: 'Sending soon', sending: 'Sending', processing: 'Processing', paid: 'Paid', failed: 'Failed, returned to wallet', stuck: 'Delayed, still checking' })[x.status] + (x.failure_reason && x.status === 'failed' ? ' — ' + x.failure_reason : '')))),
+            ...w.withdrawals.map((x) => h('tr', {}, h('td', {}, TC.fmt.dt(x.created_at)), h('td', {}, R(x.amount_rwf)), h('td', {}, x.provider.toUpperCase()), h('td', {}, x.status + (x.note ? ' — ' + x.note : ''))))]))) : h('p', { class: 'muted' }, 'No withdrawals yet.')),
           sec('Activity', w.ledger.length ? w.ledger.map((x) => h('div', { class: 'conv' }, h('div', { class: 'meta' }, h('div', { class: 'nm' }, x.note || x.kind), h('div', { class: 'pv' }, TC.fmt.dt(x.created_at))), h('b', { style: 'color:' + (x.amount_rwf < 0 ? 'var(--danger)' : 'var(--ok)') }, (x.amount_rwf > 0 ? '+' : '') + R(x.amount_rwf)))) : h('p', { class: 'muted' }, 'No activity yet.')));
       } catch (e) { box.replaceChildren(TC.pageHead('Wallet', { fallback: '/home' }), empty('Unavailable', e.message)); }
     } load();
@@ -197,8 +224,18 @@
     const run = h('button', { class: 'btn primary', onclick: async () => { run.disabled = true; out.replaceChildren(h('div', { class: 'spin' })); try { const r = await TC.api.post('/api/ai/run', { task, text: input.value, lang }); out.replaceChildren(resultCard(r)); } catch (e) { out.replaceChildren(h('p', { class: 'err' }, e.message)); } run.disabled = false; } }, icon('sparkle'), 'Generate');
     function resultCard(r) { return h('div', { class: 'card biz-ai' }, h('span', { class: 'pill' }, 'AI-generated'), h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, r.result || r.answer), (r.products || []).map((p) => TC.link('/product/' + p.id, { class: 'conv' }, p.image ? h('img', { src: p.image, alt: '', style: 'width:44px;height:44px;border-radius:8px;object-fit:cover' }) : null, h('div', { class: 'meta' }, h('div', { class: 'nm' }, p.title), h('div', { class: 'pv' }, R(p.price_rwf) + ' · ' + p.shop)))),
       r.result ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(r.result).then(() => toast('Copied'), () => {}) }, 'Copy'), h('button', { class: 'btn sm', onclick: () => { TC.compose(); } }, 'Use in a post')) : null, r.remaining != null ? h('div', { class: 'muted small' }, r.remaining + ' AI requests left today') : null); }
-    main.append(wrap(TC.pageHead('AI assistant', { fallback: '/home' }), h('p', { class: 'notice' }, PRIVACY), status, h('div', { class: 'card' }, field('What do you need?', taskSel), field('Language of the answer', langSel), h('div', { class: 'field' }, lbl, input), run), out));
-    TC.api.get('/api/ai/status').then((s) => { if (!s.configured) status.replaceWith(h('p', { class: 'notice' }, 'TopChat AI is not configured yet. The administrator must add a Groq API key on the server.')); }).catch(() => {});
+    // ---- chat: ask anything, in any language ----
+    const hist = []; const log = h('div', { class: 'ai-log', style: 'display:grid;gap:8px;min-height:180px;max-height:55vh;overflow:auto;padding:4px' }); const q = h('input', { class: 'input', placeholder: 'Ask a question…', maxlength: 1500, 'aria-label': 'Your question', style: 'flex:1' }); const cerr = h('div', { class: 'err' });
+    const bub = (who, text) => h('div', { style: `justify-self:${who === 'user' ? 'end' : 'start'};max-width:88%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:${who === 'user' ? 'var(--accent,#2563eb)' : 'var(--card2,rgba(127,127,127,.15))'};color:${who === 'user' ? '#fff' : 'inherit'}` }, text);
+    log.append(bub('bot', 'Hi! I am Tokpat Assistant. Ask me a question in any language: how Tokpat works, or anything you are curious about.'));
+    const send = async () => { const t = q.value.trim(); if (!t) return; q.value = ''; cerr.textContent = ''; log.append(bub('user', t)); const wait = h('div', { class: 'spin' }); log.append(wait); log.scrollTop = log.scrollHeight; sendBtn.disabled = true;
+      try { const r = await TC.api.post('/api/ai/chat', { message: t, history: hist.slice(-10), lang: (TC.i18n && TC.i18n.lang) || 'en' }); wait.remove(); log.append(bub('bot', r.reply)); hist.push({ role: 'user', content: t }, { role: 'assistant', content: r.reply }); } catch (e) { wait.remove(); cerr.textContent = e.message; } sendBtn.disabled = false; log.scrollTop = log.scrollHeight; q.focus(); };
+    const sendBtn = h('button', { class: 'btn primary', type: 'button', onclick: send }, 'Ask'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    const chat = h('div', { class: 'card' }, log, cerr, h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, q, sendBtn));
+    const tools = h('div', { hidden: true }, h('div', { class: 'card' }, field('What do you need?', taskSel), field('Language of the answer', langSel), h('div', { class: 'field' }, lbl, input), run), out);
+    const tab = (l, on) => h('button', { class: 'btn sm' + (on ? ' primary' : ''), type: 'button' }, l); const tc = tab('Ask a question', true), tt = tab('Writing tools', false); tc.onclick = () => { chat.hidden = false; tools.hidden = true; tc.classList.add('primary'); tt.classList.remove('primary'); }; tt.onclick = () => { chat.hidden = true; tools.hidden = false; tt.classList.add('primary'); tc.classList.remove('primary'); };
+    main.append(wrap(TC.pageHead('Tokpat Assistant', { fallback: '/home' }), h('p', { class: 'notice' }, PRIVACY), status, h('div', { class: 'row', style: 'gap:8px;margin-bottom:8px' }, tc, tt), chat, tools));
+    TC.api.get('/api/ai/status').then((s) => { if (!s.configured) status.replaceWith(h('p', { class: 'notice' }, 'Tokpat AI is not configured yet. The administrator must add a Groq API key on the server.')); }).catch(() => {});
   }, 'AI');
   TC.aiButton = (getText, setText, task) => {
     const b = h('button', { class: 'btn sm', type: 'button', title: 'Ask AI', onclick: async () => { const t = getText().trim(); if (!t) return toast('Write a few words first.');

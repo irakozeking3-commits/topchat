@@ -32,39 +32,23 @@ module.exports = (kit) => {
     return { application: app(c.user.id) };
   });
 
+  kit.hasRefundCredit = (uid) => !!db.prepare("SELECT 1 FROM wallet_ledger WHERE user_id=? AND kind='adjustment' AND (ref LIKE 'orefund:%' OR ref LIKE 'arefund:%') LIMIT 1").get(uid); // refunds can always be withdrawn
   route('GET', '/api/wallet', (c) => {
     const uid = c.user.id;
-    return { balance_rwf: balanceOf(uid), monetized: isMonetized(uid), has_shop: hasShop(uid), can_withdraw: (isMonetized(uid) || hasShop(uid)),
+    return { balance_rwf: balanceOf(uid), monetized: isMonetized(uid), has_shop: hasShop(uid), can_withdraw: (isMonetized(uid) || hasShop(uid) || kit.hasRefundCredit(uid)),
       min_withdrawal_rwf: settingNum('min_withdrawal_rwf', 5000), tip_fee_percent: settingNum('tip_fee_percent', 0), marketplace_fee_percent: settingNum('marketplace_fee_percent', 0),
       ledger: db.prepare('SELECT id, kind, amount_rwf, ref, note, created_at FROM wallet_ledger WHERE user_id=? ORDER BY id DESC LIMIT 60').all(uid),
-      withdrawals: db.prepare('SELECT id, amount_rwf, provider, status, reference, note, created_at, processed_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30').all(uid).map((w) => w) };
+      withdrawals: db.prepare('SELECT id, amount_rwf, provider, status, reference, note, created_at, processed_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30').all(uid), ...kit.walletPayoutInfo(uid) };
   });
-  route('POST', '/api/wallet/withdraw', (c) => {
-    const uid = c.user.id;
-    if (!(isMonetized(uid) || hasShop(uid))) throw forbidden('Withdrawals are available to approved creators and shop owners.');
-    if (app(uid) && app(uid).status === 'suspended') throw forbidden('Monetization is suspended for your account.');
-    if (!A.rateLimit('wd:' + uid, 5, 86400e3)) throw new HttpError(429, 'Daily withdrawal request limit reached.');
-    const amount = Number(c.body.amount); const min = settingNum('min_withdrawal_rwf', 5000);
-    if (!Number.isInteger(amount) || amount < min) throw bad(`The minimum withdrawal is RWF ${min.toLocaleString('en-US')}.`);
-    const provider = c.body.provider === 'airtel' ? 'airtel' : c.body.provider === 'mtn' ? 'mtn' : null; if (!provider) throw bad('Choose MTN MoMo or Airtel Money.');
-    const num = kit.msisdn(c.body.phone); if (!num) throw bad('Enter a valid Rwandan mobile number.');
-    if (num.provider !== provider) throw bad('That number does not match the provider you chose.');
-    db.exec('BEGIN');
-    try {
-      if (balanceOf(uid) < amount) throw bad('Your wallet balance is too low.');
-      const r = db.prepare('INSERT INTO withdrawals(user_id,amount_rwf,provider,msisdn) VALUES (?,?,?,?)').run(uid, amount, provider, num.intl);
-      db.prepare("INSERT INTO wallet_ledger(user_id,kind,amount_rwf,ref,note) VALUES (?, 'withdrawal', ?, ?, ?)").run(uid, -amount, 'w:' + Number(r.lastInsertRowid), `Withdrawal to ${provider.toUpperCase()} ••${num.national.slice(-4)}`);
-      db.exec('COMMIT'); return { ok: true, withdrawal_id: Number(r.lastInsertRowid), balance_rwf: balanceOf(uid) };
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
-  });
+  route('POST', '/api/wallet/withdraw', (c) => kit.requestCreatorPayout(c)); // own wallet only; paid automatically by modules/payouts.js
 
   // ---- tips ----
   kit.payables.tip = {
-    resolve(user, id) { const t = db.prepare("SELECT * FROM tips WHERE id=? AND from_user=? AND status='pending'").get(id, user.id); if (!t) throw notFound('Tip not found'); return { amount_rwf: t.amount_rwf, description: 'TopChat tip' }; },
+    resolve(user, id) { const t = db.prepare("SELECT * FROM tips WHERE id=? AND from_user=? AND status='pending'").get(id, user.id); if (!t) throw notFound('Tip not found'); return { amount_rwf: t.amount_rwf, description: 'Tokpat tip' }; },
     onSuccess(p) {
       const t = db.prepare('SELECT * FROM tips WHERE id=?').get(p.ref_id); if (!t || t.status === 'paid') return;
       db.prepare("UPDATE tips SET status='paid' WHERE id=?").run(t.id);
-      kit.creditWallet(t.to_user, 'tip', t.amount_rwf - t.fee_rwf, 'tip:' + t.id, 'Tip received');
+      kit.creditWallet(t.to_user, 'tip', t.amount_rwf - t.fee_rwf, 'tip:' + t.id, 'Tip received'); if (t.fee_rwf > 0 && kit.fin) kit.fin.revenue('tipfee:' + t.id, 'tip_fee', t.fee_rwf);
       const from = db.prepare('SELECT full_name, username FROM users WHERE id=?').get(t.from_user);
       notifySystem(t.to_user, 'tip', `${from.full_name} sent you a tip of RWF ${(t.amount_rwf - t.fee_rwf).toLocaleString('en-US')}${t.message ? ': ' + t.message : ''}`, '/wallet');
     },
@@ -95,23 +79,13 @@ module.exports = (kit) => {
     const msg = { approve: 'Your monetization application was approved. You can now receive tips and withdraw earnings.', reject: 'Your monetization application was not approved: ' + note, suspend: 'Monetization was suspended for your account.' + (note ? ' ' + note : ''), restore: 'Monetization was restored for your account.' }[action];
     notifySystem(uid, 'monetization', msg, '/wallet'); A.audit(c.admin.id, 'monetization.' + action, 'user:' + uid, note, c.ip); return { ok: true };
   });
-  route('POST', '/api/tc/withdrawals/:id', { admin: true }, (c) => {
-    const id = int(c.params.id); const w = db.prepare('SELECT * FROM withdrawals WHERE id=?').get(id); if (!w) throw notFound('Withdrawal not found');
-    if (w.status !== 'pending') throw bad('This withdrawal was already processed.');
-    const action = c.body.action;
-    if (action === 'paid') {
-      const ref = String(c.body.reference || '').trim().slice(0, 80); if (!ref) throw bad('Enter the mobile-money transaction reference you paid with.');
-      db.prepare("UPDATE withdrawals SET status='paid', reference=?, processed_at=unixepoch() WHERE id=?").run(ref, id);
-      notifySystem(w.user_id, 'withdrawal', `Your withdrawal of RWF ${w.amount_rwf.toLocaleString('en-US')} was paid (ref ${ref}).`, '/wallet');
-    } else if (action === 'reject') {
-      const note = String(c.body.note || '').trim().slice(0, 300); if (!note) throw bad('Give a reason.');
-      db.exec('BEGIN'); try {
-        db.prepare("UPDATE withdrawals SET status='rejected', note=?, processed_at=unixepoch() WHERE id=?").run(note, id);
-        kit.creditWallet(w.user_id, 'withdrawal_refund', w.amount_rwf, 'w:' + id, 'Withdrawal rejected: returned to wallet');
-        db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
-      notifySystem(w.user_id, 'withdrawal', `Your withdrawal was rejected and RWF ${w.amount_rwf.toLocaleString('en-US')} returned to your wallet: ${note}`, '/wallet');
-    } else throw bad('Invalid action.');
-    A.audit(c.admin.id, 'withdrawal.' + action, 'withdrawal:' + id, null, c.ip); return { ok: true };
-  });
+  // Legacy manual withdrawals (before automatic payouts): anything still pending is returned to the wallet once, so the creator can withdraw again automatically.
+  setTimeout(() => {
+    try {
+      for (const w of db.prepare("SELECT * FROM withdrawals WHERE status='pending'").all()) {
+        db.exec('BEGIN'); try { db.prepare("UPDATE withdrawals SET status='rejected', note='Replaced by automatic payouts: the amount was returned to your wallet', processed_at=unixepoch() WHERE id=? AND status='pending'").run(w.id);
+          if (kit.creditWallet(w.user_id, 'withdrawal_refund', w.amount_rwf, 'w:' + w.id, 'Returned: withdrawals are now automatic')) notifySystem(w.user_id, 'withdrawal', 'Withdrawals are now paid automatically. Your pending request was returned to your wallet, please withdraw again.', '/wallet'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); }
+      }
+    } catch (e) { console.error('[tokpat] legacy withdrawal migration failed:', e.message); }
+  }, 5000).unref();
 };

@@ -1,11 +1,11 @@
 /* ===========================================================================================================
-   TopChat — EXTERNAL ADS PROVIDER FILE  (public/ads.js)
+   Tokpat — EXTERNAL ADS PROVIDER FILE  (public/ads.js)
    Put your ads provider's verification and placement code here. Nothing else in the app needs to change.
 
    WHERE ADS APPEAR (an ad is only drawn when one is available; there is never an empty placeholder)
      External provider ads (this file) .... every `feedEvery` posts in the home feed           (default 5)
                                              every `reelsEvery` reels / `storiesEvery` stories (default 0 = off)
-     TopChat campaigns (created in TopChat)  every 6 posts, every 5 reels, every 5 stories      (see `topchat` below)
+     Tokpat campaigns (created in Tokpat)  every 6 posts, every 5 reels, every 5 stories      (see `topchat` below)
 
    HOW TO USE
    1. Verification: put meta tags in `meta` (e.g. 'google-adsense-account': 'ca-pub-123…') and/or provider scripts in `scripts`.
@@ -25,7 +25,7 @@ window.TCAds = {
   reelsEvery: 0,
   storiesEvery: 0,
 
-  // TopChat's own campaigns (made by advertisers inside TopChat). 0 = off.
+  // Tokpat's own campaigns (made by advertisers inside Tokpat). 0 = off.
   topchat: { feedEvery: 6, reelsEvery: 5, storiesEvery: 5 },
 
   // Verification meta tags added to <head>, e.g. { 'google-adsense-account': 'ca-pub-0000000000000000' }

@@ -74,7 +74,7 @@
 
   // ---------- public pages ----------
   page(/^\/$/, { title: '' }, (root) => {
-    root.append(h('div', { class: 'hero' }, h('div', { class: 'brand' }, logo(44), h('span', {}, 'TopChat')),
+    root.append(h('div', { class: 'hero' }, h('div', { class: 'brand' }, logo(44), h('span', {}, 'Tokpat')),
       h('h1', {}, 'Share. Chat. ', h('span', { class: 'grad' }, 'Connect.')),
       h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, ''),
       h('div', { class: 'row' }, TC.link('/signup', { class: 'btn primary' }, 'Create account'), TC.link('/login', { class: 'btn' }, 'Log in')),
@@ -87,7 +87,7 @@
     let submitting = false;
     const form = h('form', { onsubmit: async (ev) => { ev.preventDefault(); if (submitting) return; submitting = true; e.textContent = ''; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); TC.busy.show(authBusy(title), { untilNav: true }); try { await onSubmit(new FormData(form), form); } catch (x) { e.textContent = x.message; TC.busy.hide(); } submitting = false; btn.disabled = false; btn.removeAttribute('aria-busy'); } },
       ...fields, e, btn);
-    return h('div', { class: 'authwrap' }, h('div', { class: 'card' }, TC.i18n && TC.i18n.button ? h('div', { class: 'auth-lang', 'data-notranslate': '' }, TC.i18n.button()) : null, h('div', { class: 'brand', style: 'padding:0 0 14px' }, logo(34), 'TopChat'), h('h2', { style: 'margin:0 0 16px' }, title), form, footer));
+    return h('div', { class: 'authwrap' }, h('div', { class: 'card' }, TC.i18n && TC.i18n.button ? h('div', { class: 'auth-lang', 'data-notranslate': '' }, TC.i18n.button()) : null, h('div', { class: 'brand', style: 'padding:0 0 14px' }, logo(34), 'Tokpat'), h('h2', { style: 'margin:0 0 16px' }, title), form, footer));
   }
   const field = (label, name, type = 'text', extra = {}) => h('div', { class: 'field' }, h('label', { for: 'f_' + name }, label), h('input', { class: 'input', id: 'f_' + name, name, type, ...extra }));
 
@@ -103,11 +103,15 @@
 
   // ---------- password reset ----------
   page(/^\/forgot$/, { title: 'Reset password' }, (root) => {
-    root.append(authForm('Reset your password', [h('p', { class: 'muted small', style: 'margin-top:0' }, 'Enter your email, username or phone number.'), TC.identifierField('identifier', 'Account')], 'Continue',
+    root.append(authForm('Reset your password', [h('p', { class: 'muted small', style: 'margin-top:0' }, 'Enter your email, username or phone number. No one has to approve this.'), TC.identifierField('identifier', 'Account')], 'Continue',
       async (fd, form) => {
-        const r = await TC.api.post('/api/auth/forgot', { identifier: fd.get('identifier') });
-        form.replaceChildren(h('p', {}, r.mode === 'email' ? 'If that account exists, we sent a reset link to its email. It works for 1 hour.' : 'If that account exists, a reset request was sent to the TopChat administrator. They will give you a one-time reset link (valid 1 hour). Email delivery is not set up on this server.'),
-          h('p', { class: 'muted small' }, 'Already have a link? Open it in this browser.'), TC.link('/login', { class: 'btn' }, 'Back to log in'));
+        const ident = fd.get('identifier'); const r = await TC.api.post('/api/auth/forgot', { identifier: ident });
+        if (r.mode === 'email') { form.replaceChildren(h('p', {}, 'If that account exists, we sent a reset link to its email. It works for 1 hour.'), TC.link('/login', { class: 'btn' }, 'Back to log in')); return; }
+        // no email delivery on this server: reset right here with one of the recovery codes saved from Settings
+        const code = h('input', { class: 'input', name: 'code', placeholder: 'xxxxx-xxxxx-xxxxx', autocomplete: 'off', required: true }); const np = h('input', { class: 'input', type: 'password', name: 'np', autocomplete: 'new-password', minlength: 10, required: true }); const err = h('div', { class: 'err' });
+        const f2 = h('form', { onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; try { await TC.api.post('/api/auth/reset-with-code', { identifier: ident, code: code.value, password: np.value }); f2.replaceChildren(h('p', {}, 'Password updated. You can log in now.'), TC.link('/login', { class: 'btn primary' }, 'Log in')); } catch (x) { err.textContent = x.message; } } },
+          h('p', { class: 'muted small' }, 'Email is not set up on this server, so use one of the recovery codes you saved in Settings → Security.'), h('div', { class: 'field' }, h('label', {}, 'Recovery code'), code), h('div', { class: 'field' }, h('label', {}, 'New password (10+ characters)'), np), err, h('button', { class: 'btn primary', type: 'submit' }, 'Reset password'));
+        form.replaceChildren(f2);
       }, h('p', { class: 'small muted center' }, TC.link('/login', { style: 'text-decoration:underline' }, 'Back to log in'))));
   });
   page(/^\/reset$/, { title: 'New password' }, (root) => {
@@ -128,7 +132,7 @@
   }
   TC.remoteLegal = (slug, footer) => remoteLegal(slug, footer);
   function legal(title, sections, footerNodes) {
-    return h('div', { class: 'legal' }, TC.link(state.me ? '/home' : '/', { class: 'brand', style: 'padding:0 0 20px' }, logo(32), 'TopChat'), h('h1', {}, title),
+    return h('div', { class: 'legal' }, TC.link(state.me ? '/home' : '/', { class: 'brand', style: 'padding:0 0 20px' }, logo(32), 'Tokpat'), h('h1', {}, title),
       h('p', { class: 'pill' }, 'Draft — requires legal review before public launch'),
       ...sections.flatMap(([t, b]) => [h('h2', {}, t), ...String(b).split('\n\n').map((x) => h('p', {}, x))]), h('footer', {}, ...footerNodes, h('div', { style: 'margin-top:8px' }, TC.legalLinks())));
   }
@@ -138,14 +142,14 @@
     let n = 0, last = 0;
     const k = h('span', { class: 'k', onclick: () => { const t = Date.now(); n = t - last < 3000 ? n + 1 : 1; last = t; if (n >= 7) { n = 0; TC.nav('/tc-control'); } } }, 'Platform');
     document.addEventListener('click', (e) => { if (e.target !== k) n = 0; }, true);
-    remoteLegal('terms', ['© TopChat · TopChat ', k, ' Terms']).then((n) => root.append(n));
+    remoteLegal('terms', ['© Tokpat · Tokpat ', k, ' Terms']).then((n) => root.append(n));
   });
   page(/^\/privacy$/, { title: 'Privacy' }, (root) => {
-    remoteLegal('privacy', ['© TopChat']).then((n) => root.append(n));
+    remoteLegal('privacy', ['© Tokpat']).then((n) => root.append(n));
   });
 
   // ---------- home / explore ----------
-  const TAB_HELP = { foryou: '.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
+  const TAB_HELP = { foryou: '', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
   page(/^\/home$/, { auth: true, title: 'Home' }, async (main, _m, token) => {
     let tab = 'foryou', offset = 0, postCount = 0;
     const list = h('div', {}); const more = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', hidden: true }, 'Load more'); const help = h('p', { class: 'muted small' }, TAB_HELP.foryou);
@@ -209,7 +213,7 @@
   page(/^\/u\/([^/]+)$/, { auth: true, title: 'Profile' }, async (main, [username]) => {
     const box = wrap(TC.back('/home'), h('div', { style: 'height:10px' }), skeleton(1)); main.append(box);
     try {
-      const pr = await TC.api.get('/api/users/' + encodeURIComponent(username)); if (pr.moved_to) return TC.nav('/u/' + pr.moved_to, true); const { profile: p } = pr; document.title = p.username + ' · TopChat';
+      const pr = await TC.api.get('/api/users/' + encodeURIComponent(username)); if (pr.moved_to) return TC.nav('/u/' + pr.moved_to, true); const { profile: p } = pr; document.title = p.username + ' · Tokpat';
       let following = p.is_following, followers = p.followers; const fc = h('b', {}, String(followers));
       const label = () => (following ? 'Following' : p.follows_me ? 'Follow back' : 'Follow');
       const fbtn = h('button', { class: 'btn' + (following ? '' : ' primary') }, label());
@@ -285,21 +289,26 @@
       f('full_name', 'Full name', me.full_name), h('div', { class: 'field' }, h('label', {}, 'Username'), unameInput, unameNote, h('div', { class: 'muted small' }, 'Shown as your main name on your profile. Your old profile link keeps redirecting to the new one.')), f('bio', 'Bio', me.bio, true), f('website', 'Website (https://…)', me.website),
       h('label', { class: 'check', style: 'color:var(--text);margin-bottom:12px' }, h('input', { type: 'checkbox', name: 'is_private', checked: me.is_private }), h('span', {}, 'Private account', h('div', { class: 'muted small' }, 'Only followers can see your posts.'))), msg, h('button', { class: 'btn primary', type: 'submit' }, 'Save profile'));
 
-    const BGS = [['default', 'TopChat'], ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['snap', 'Snap'], ['ocean', 'Ocean'], ['midnight', 'Midnight'], ['rose', 'Rose'], ['forest', 'Forest']];
+    const BGS = [['default', 'Tokpat'], ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['snap', 'Snap'], ['ocean', 'Ocean'], ['midnight', 'Midnight'], ['rose', 'Rose'], ['forest', 'Forest']];
     const curBg = p.bg_kind === 'preset' ? p.bg_value : p.bg_kind === 'image' ? 'image' : 'default';
     const bgGrid = h('div', {}, TC.link('/appearance', { class: 'btn primary' }, 'Choose theme & background'), h('p', { class: 'muted small' }, 'Pick from 30+ built-in images (landscapes, abstract, animated, dark, light), your own colours, or upload a photo.'));
     const pwMsg = h('div', { class: 'err' }); const pwForm = h('form', { onsubmit: async (e) => { e.preventDefault(); const fd = new FormData(pwForm); pwMsg.style.color = '';
       try { await TC.api.post('/api/auth/change-password', { current: fd.get('current'), next: fd.get('next') }); pwMsg.style.color = 'var(--ok)'; pwMsg.textContent = 'Password changed. Other devices were signed out.'; pwForm.reset(); } catch (x) { pwMsg.textContent = x.message; } } },
       f2('current', 'Current password'), f2('next', 'New password (10+ characters)'), pwMsg, h('button', { class: 'btn', type: 'submit' }, 'Change password'));
     function f2(name, label) { return h('div', { class: 'field' }, h('label', {}, label), h('input', { class: 'input', type: 'password', name, required: true, autocomplete: name === 'current' ? 'current-password' : 'new-password' })); }
+    const rcMsg = h('div', { class: 'err' }); const rcBox = h('div', {}); const rcPw = h('input', { class: 'input', type: 'password', placeholder: 'Your password', autocomplete: 'current-password' });
+    TC.api.get('/api/me/recovery-codes').then((r) => { rcBox.dataset.n = r.remaining; rcInfo.textContent = r.remaining ? `${r.remaining} unused recovery codes.` : 'You have no recovery codes yet.'; }).catch(() => {});
+    const rcInfo = h('div', { class: 'muted small' }, '');
+    const rcGo = h('button', { class: 'btn', type: 'button', onclick: async () => { rcMsg.textContent = ''; try { const r = await TC.api.post('/api/me/recovery-codes', { password: rcPw.value }); rcPw.value = ''; rcBox.replaceChildren(h('p', { class: 'notice' }, 'Save these codes now. They are shown only once. Each works one time to reset your password without email.'), h('pre', { style: 'user-select:all;white-space:pre-wrap' }, r.codes.join('\n')), h('button', { class: 'btn sm', type: 'button', onclick: () => { try { navigator.clipboard.writeText(r.codes.join('\n')); toast('Copied'); } catch { /* */ } } }, 'Copy')); rcInfo.textContent = '8 unused recovery codes.'; } catch (x) { rcMsg.textContent = x.message; } } }, 'Create new recovery codes');
+    const rcCard = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Account recovery'), h('p', { class: 'muted small' }, 'If you forget your password you can reset it yourself with a recovery code, without waiting for anyone.'), rcInfo, rcBox, h('div', { class: 'field' }, h('label', {}, 'Confirm with your password'), rcPw), rcMsg, rcGo);
     const pw = h('input', { class: 'input', type: 'password', placeholder: 'Your password', 'aria-label': 'Password to confirm deletion' });
     main.append(wrap(TC.pageHead('Settings', { fallback: '/home' }),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Profile'), form),
-      TC.contactCard ? TC.contactCard() : null,
+      TC.contactCard ? TC.contactCard() : null, rcCard,
       h('div', { class: 'card row' }, h('div', { class: 'grow' }, h('b', {}, 'Get verified'), h('div', { class: 'muted small' }, 'Blue tick for large accounts or $2/month.')), TC.link('/verified', { class: 'btn' }, 'Open')),
       TC.installCard ? TC.installCard() : null,
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Profile photo & cover'), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Open your profile and tap the camera icon on your photo or cover to change them.'), h('button', { class: 'btn', onclick: () => TC.nav('/u/' + me.username) }, 'Go to my profile')),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Background'), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Pick the default TopChat colours, a colour mix, or use your own image.'), bgGrid),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Background'), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Pick the default Tokpat colours, a colour mix, or use your own image.'), bgGrid),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Password'), pwForm),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Creator & business'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, TC.link('/wallet', { class: 'btn' }, 'Wallet & monetization'), TC.link('/ads', { class: 'btn' }, 'Ads manager'), TC.link('/sell', { class: 'btn' }, 'Seller dashboard'), TC.link('/ai', { class: 'btn' }, 'AI assistant'))),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Language'), h('p', { class: 'muted small' }, 'Choose the language of the whole app. Your choice is saved to your account.'), TC.i18n ? TC.i18n.button() : null),

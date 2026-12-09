@@ -1,5 +1,5 @@
 'use strict';
-// TopChat client core: DOM helper (never uses innerHTML with user data), API client, router, toasts, modals.
+// Tokpat client core: DOM helper (never uses innerHTML with user data), API client, router, toasts, modals.
 (function () {
   // Treat null/undefined/false children as "nothing" (the native method would print the word "null").
   for (const P of [Element.prototype, DocumentFragment.prototype]) { for (const m of ['replaceChildren', 'append', 'prepend']) { const o = P[m]; P[m] = function (...k) { return o.apply(this, k.filter((x) => x !== null && x !== undefined && x !== false)); }; } }
@@ -81,9 +81,9 @@
     s.innerHTML = P[name] || ''; // static constants only
     return s;
   }
-  function logo(size) { // official TopChat logo (public/logo.png)
+  function logo(size) { // official Tokpat logo (public/logo.png)
     const px = size || 32;
-    return h('img', { class: 'logo', src: px > 64 ? '/logo.png' : '/logo-64.png', srcset: px > 64 ? '' : '/logo-64.png 1x, /logo-192.png 3x', alt: 'TopChat', width: px, height: px, decoding: 'async' });
+    return h('img', { class: 'logo', src: px > 64 ? '/logo.png' : '/logo-64.png', srcset: px > 64 ? '' : '/logo-64.png 1x, /logo-192.png 3x', alt: 'Tokpat', width: px, height: px, decoding: 'async' });
   }
   function avatar(u, cls) {
     const name = (u && (u.username || u.full_name)) || '?';
@@ -111,13 +111,13 @@
     for (let attempt = 0; ; attempt++) {
       try { r = await fetch(url, opts); break; } catch (err) {
         if (method === 'GET' && attempt < 2) { await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1))); continue; } // transient failure: try again quietly
-        const e = new Error('Could not reach the TopChat server' + (err && err.message ? ': ' + err.message : '') + '. Check that the server is running, then reload.'); e.network = true; throw e;
+        const e = new Error('Could not reach the Tokpat server' + (err && err.message ? ': ' + err.message : '') + '. check internet connection, then reload.'); e.network = true; throw e;
       }
     }
     let data = {}; try { data = await r.json(); } catch { /* empty */ }
     if (!r.ok) {
       const e = new Error(data.error || 'Request failed (' + r.status + ')'); e.status = r.status; e.data = data;
-      if (r.status === 401 && TC.state.me && !url.startsWith('/api/tc/') && !url.startsWith('/api/auth/')) { TC.state.me = null; nav('/login', true); }
+      if (r.status === 401 && data.code === 'session' && TC.state.me && !url.startsWith('/api/tc/') && !url.startsWith('/api/auth/')) { TC.state.me = null; nav('/login', true); }
       throw e;
     }
     return data;
@@ -177,10 +177,10 @@
         const fail = (e) => { root.replaceChildren(h('div', { class: 'content center', style: 'padding-top:20vh' }, h('h2', {}, 'This page could not load'), h('p', { class: 'muted' }, String((e && e.message) || e)), h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload'))); };
         try { const r = page.render(root, TC.match(page, path)); if (r && typeof r.catch === 'function') r.catch(fail); } catch (e) { fail(e); }
       } else notFoundPage(root);
-      document.title = (page && page.title ? page.title + ' · ' : '') + 'TopChat'; return;
+      document.title = (page && page.title ? page.title + ' · ' : '') + 'Tokpat'; return;
     }
     const main = TC.hooks.mountShell(path); // persistent shell: sidebar, messenger and chat windows survive navigation
-    main.replaceChildren(); document.title = (page && page.title ? page.title + ' · ' : '') + 'TopChat';
+    main.replaceChildren(); document.title = (page && page.title ? page.title + ' · ' : '') + 'Tokpat';
     if (!page) return notFoundPage(main);
     try { const out = await page.render(main, TC.match(page, path), token); if (typeof out === 'function') token.cleanup = out; } catch (e) { main.replaceChildren(h('div', { class: 'content' }, empty('Something went wrong', e.message))); }
   }

@@ -3,14 +3,14 @@
 > node --test test/api.test.js test/features.test.js test/v2.test.js test/v3.test.js test/v4.test.js test/stories.test.js test/transactions.test.js
 
 [topchat] Owner account already exists (ignoring TOPCHAT_ADMIN_* variables).
-[TopChat DB] Starting Supabase connection...
-[TopChat DB] Testing secret-key authentication...
-[TopChat DB] Secret-key authentication succeeded.
-[TopChat DB] tc_ping response: { ok: true, version: 2 }
-[TopChat DB] Starting publishable-key security check...
-[TopChat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
-[TopChat DB] Publishable-key security check passed.
-[TopChat DB] Supabase connection established successfully.
+[Tokpat DB] Starting Supabase connection...
+[Tokpat DB] Testing secret-key authentication...
+[Tokpat DB] Secret-key authentication succeeded.
+[Tokpat DB] tc_ping response: { ok: true, version: 2 }
+[Tokpat DB] Starting publishable-key security check...
+[Tokpat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
+[Tokpat DB] Publishable-key security check passed.
+[Tokpat DB] Supabase connection established successfully.
 ✔ clean URLs: .html redirects, unknown route is 404, private route redirects to login, shell served for public routes (419.8123ms)
 [topchat] slow database call: 720 ms SELECT id FROM users WHERE lower(username) = lower($1)
 [topchat] slow database call: 857 ms SELECT user_id FROM username_history WHERE lower(old_username) = lower($1) AND changed_at 
@@ -26,7 +26,7 @@
 ✖ admin portal: bootstrap, no admin login via public route, password + TOTP required, audit log, role checks (7371.2634ms)
 ✔ TOTP matches RFC 6238 test vector (66.9574ms)
 [topchat] slow database call: 797 ms SELECT u.id, u.username, u.full_name, u.avatar_url, u.cover_url, u.bio, u.role, u.is_priva
-[topchat] slow database call: 3108 ms SELECT * FROM user_preferences WHERE user_id=$1  (every call blocks the server while it waits: host TopChat in the same region as your Supabase project)
+[topchat] slow database call: 3108 ms SELECT * FROM user_preferences WHERE user_id=$1  (every call blocks the server while it waits: host Tokpat in the same region as your Supabase project)
 [topchat] slow database call: 917 ms SELECT COUNT(*) n FROM follows WHERE followee_id=$1
 [topchat] slow database call: 1019 ms SELECT value FROM platform_settings WHERE key=$1
 [topchat] slow database call: 865 ms SELECT value FROM platform_settings WHERE key=$1
@@ -56,38 +56,38 @@ Interrupted while running:
 ✖ test\features.test.js (72169.2439ms)
 [topchat] slow database call: 981 ms SELECT table_name t, column_name c FROM information_schema.columns WHERE table_schema = cu
 [topchat] Owner account already exists (ignoring TOPCHAT_ADMIN_* variables).
-[TopChat DB] Starting Supabase connection...
-[TopChat DB] Testing secret-key authentication...
-[TopChat DB] Secret-key authentication succeeded.
-[TopChat DB] tc_ping response: { ok: true, version: 2 }
-[TopChat DB] Starting publishable-key security check...
-[TopChat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
-[TopChat DB] Publishable-key security check passed.
-[TopChat DB] Supabase connection established successfully.
+[Tokpat DB] Starting Supabase connection...
+[Tokpat DB] Testing secret-key authentication...
+[Tokpat DB] Secret-key authentication succeeded.
+[Tokpat DB] tc_ping response: { ok: true, version: 2 }
+[Tokpat DB] Starting publishable-key security check...
+[Tokpat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
+[Tokpat DB] Publishable-key security check passed.
+[Tokpat DB] Supabase connection established successfully.
 [topchat] slow database call: 737 ms SELECT user_id FROM username_history WHERE lower(old_username) = lower($1) AND changed_at 
 [topchat] slow database call: 945 ms SELECT user_id FROM username_history WHERE lower(old_username) = lower($1) AND changed_at 
 ✖ stories: text style, image overlay, music allow-list, mute, search state (9850.4999ms)
 [topchat] slow database call: 1325 ms SELECT table_name t, column_name c FROM information_schema.columns WHERE table_schema = cu
 [topchat] Owner account already exists (ignoring TOPCHAT_ADMIN_* variables).
-[TopChat DB] Starting Supabase connection...
-[TopChat DB] Testing secret-key authentication...
-[TopChat DB] Secret-key authentication succeeded.
-[TopChat DB] tc_ping response: { ok: true, version: 2 }
-[TopChat DB] Starting publishable-key security check...
-[TopChat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
-[TopChat DB] Publishable-key security check passed.
-[TopChat DB] Supabase connection established successfully.
+[Tokpat DB] Starting Supabase connection...
+[Tokpat DB] Testing secret-key authentication...
+[Tokpat DB] Secret-key authentication succeeded.
+[Tokpat DB] tc_ping response: { ok: true, version: 2 }
+[Tokpat DB] Starting publishable-key security check...
+[Tokpat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
+[Tokpat DB] Publishable-key security check passed.
+[Tokpat DB] Supabase connection established successfully.
 [topchat] slow database call: 769 ms SELECT value FROM platform_settings WHERE key='registration_open'
 ✖ transactions: read-your-writes, rollback undoes everything, commit keeps ids consistent, failed statement leaves nothing (10782.0675ms)
 Terminate batch job (Y/N)? [topchat] Owner account already exists (ignoring TOPCHAT_ADMIN_* variables).
-[TopChat DB] Starting Supabase connection...
-[TopChat DB] Testing secret-key authentication...
-[TopChat DB] Secret-key authentication succeeded.
-[TopChat DB] tc_ping response: { ok: true, version: 2 }
-[TopChat DB] Starting publishable-key security check...
-[TopChat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
-[TopChat DB] Publishable-key security check passed.
-[TopChat DB] Supabase connection established successfully.
+[Tokpat DB] Starting Supabase connection...
+[Tokpat DB] Testing secret-key authentication...
+[Tokpat DB] Secret-key authentication succeeded.
+[Tokpat DB] tc_ping response: { ok: true, version: 2 }
+[Tokpat DB] Starting publishable-key security check...
+[Tokpat DB] Publishable-key access rejected: permission denied for function tc_ping HTTP: 401 Code: 42501
+[Tokpat DB] Publishable-key security check passed.
+[Tokpat DB] Supabase connection established successfully.
 ✖ messaging: request flow, reactions, unsend, non-member isolation, groups (4504.2904ms)
 [topchat] slow database call: 955 ms SELECT user_id FROM username_history WHERE lower(old_username) = lower($1) AND changed_at 
 [topchat] slow database call: 1188 ms SELECT user_id FROM username_history WHERE lower(old_username) = lower($1) AND changed_at 
@@ -212,7 +212,7 @@ test at test\api.test.js:1:1
 
 test at test\features.test.js:66:1
 ✖ config + uploads: signed flow, type/size checks, unfinished upload rejected (8.678ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -226,7 +226,7 @@ test at test\features.test.js:66:1
 
 test at test\features.test.js:76:1
 ✖ posts with media, reels, stories (text + photo), views, replies, privacy of viewers list (0.6706ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -240,7 +240,7 @@ test at test\features.test.js:76:1
 
 test at test\features.test.js:111:1
 ✖ messages: photo/video/file attachments and delivery to the other user (0.4431ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -254,7 +254,7 @@ test at test\features.test.js:111:1
 
 test at test\features.test.js:120:1
 ✖ AI: server-side Groq call with bearer key, daily limit, injection wrapper, no key leaked (0.5627ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -268,7 +268,7 @@ test at test\features.test.js:120:1
 
 test at test\features.test.js:131:1
 ✖ marketplace: shop, product, favorites, search/filter/sort, quick-question chat with product card (0.5837ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -282,7 +282,7 @@ test at test\features.test.js:131:1
 
 test at test\features.test.js:149:1
 ✖ orders: request → accept → MTN pay (pending→success verified by server) → ship → confirm → wallet → review (0.4731ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -296,7 +296,7 @@ test at test\features.test.js:149:1
 
 test at test\features.test.js:174:1
 ✖ orders: rejection restocks; failed payment keeps order unpaid; amount mismatch is refused; Airtel success (0.4378ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -310,7 +310,7 @@ test at test\features.test.js:174:1
 
 test at test\features.test.js:186:1
 ✖ wallet & monetization: eligibility enforced, admin approves, tips credited after verified payment, withdrawal ledger, admin can stop (0.6173ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -324,7 +324,7 @@ test at test\features.test.js:186:1
 
 test at test\features.test.js:205:1
 ✖ ads: pricing, review → pay → serve → valid-view rules (dedupe, own ad, young account, too-fast), analytics, refund on early end (0.6816ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -338,7 +338,7 @@ test at test\features.test.js:205:1
 
 test at test\features.test.js:234:1
 ✖ password reset: user (manual via admin link and via email), admin password change needs password + TOTP (0.8167ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)
@@ -352,7 +352,7 @@ test at test\features.test.js:234:1
 
 test at test\features.test.js:246:1
 ✖ payments: bank transfer is only confirmed by an administrator after the customer submits a reference; unknown/other-user access refused (0.3729ms)
-  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). TopChat will not store accounts on local disk in production.
+  Error: Production requires SUPABASE_URL + SUPABASE_SECRET_KEY (or DATABASE_URL). Tokpat will not store accounts on local disk in production.
       at Object.<anonymous> (C:\Users\irako\Desktop\topchat9\topchat\lib\db.js:7:90)
       at Module._compile (node:internal/modules/cjs/loader:1929:14)
       at Object..js (node:internal/modules/cjs/loader:2060:10)

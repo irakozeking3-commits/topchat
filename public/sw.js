@@ -1,4 +1,4 @@
-/* TopChat service worker. BUILD is replaced by the server so every release gets a new cache. */
+/* Tokpat service worker. BUILD is replaced by the server so every release gets a new cache. */
 const BUILD = '__BUILD__';
 const STATIC = 'tc-static-' + BUILD;
 const PRECACHE = ['/offline', '/manifest.webmanifest', '/logo-192.png', '/logo-64.png', '/icon-512.png'];
@@ -36,8 +36,8 @@ self.addEventListener('fetch', (e) => {
 });
 // Web Push: the server only ever sends a short title/body/url; nothing private is cached here.
 self.addEventListener('push', (e) => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'TopChat', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || 'TopChat').slice(0, 80), { body: String(d.body || '').slice(0, 200), icon: '/logo-192.png', badge: '/logo-64.png', tag: d.tag || undefined, data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/home' } }));
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Tokpat', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Tokpat').slice(0, 80), { body: String(d.body || '').slice(0, 200), icon: '/logo-192.png', badge: '/logo-64.png', tag: d.tag || undefined, data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/home' } }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || '/home';

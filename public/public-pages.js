@@ -11,11 +11,11 @@
       new RegExp('^/' + slug + '$'),
       { title },
       async (root) => {
-        root.append(await TC.remoteLegal(slug, ['© TopChat']));
+        root.append(await TC.remoteLegal(slug, ['© Tokpat']));
       }
     );
 
-  wrapPage('About TopChat', 'about');
+  wrapPage('About Tokpat', 'about');
   wrapPage('Community Guidelines', 'guidelines');
   wrapPage('Copyright Policy', 'copyright');
   wrapPage('Content Moderation Policy', 'moderation');
@@ -120,8 +120,8 @@
           ok.hidden = false;
 
           ok.textContent = r.delivered
-            ? 'Thank you. Your message was sent to both TopChat co-founders.'
-            : 'Your message was saved for the TopChat team. Email delivery is not configured or could not be completed on this server yet, so please also write to the addresses above if it is urgent.';
+            ? 'Thank you. Your message was sent to both Tokpat co-founders.'
+            : 'Your message was saved for the Tokpat team. Email delivery is not configured or could not be completed on this server yet, so please also write to the addresses above if it is urgent.';
 
           form.reset();
 
@@ -170,7 +170,7 @@
             class: 'brand',
             style: 'padding:0 0 20px'
           },
-          'TopChat'
+          'Tokpat'
         ),
 
         h('h1', {}, 'Contact us'),

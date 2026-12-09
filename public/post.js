@@ -763,6 +763,28 @@ const mediaBox = postItems.length
     )
   : null;
 
+    // swipe left/right to move through a carousel
+    if (mediaBox && postItems.length > 1 && mediaBox.addEventListener) {
+      let sx = 0, sy = 0, moved = false;
+      mediaBox.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; }, { passive: true });
+      mediaBox.addEventListener('touchend', (e) => { const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { moved = true; showSlide(slideIndex + (dx < 0 ? 1 : -1)); } }, { passive: true });
+    }
+    // double-click / double-tap on a video opens it in Reels (images keep their own double-tap behaviour)
+    if (mediaBox && mediaBox.addEventListener) {
+      let lastTap = 0; const toReels = (e) => { const v = e.target && e.target.closest ? e.target.closest('video') : null; if (!v) return false; e.preventDefault(); if (TC.stopWatchedVideo) TC.stopWatchedVideo(); TC.nav('/reels?start=' + p.id); return true; };
+      mediaBox.addEventListener('dblclick', toReels);
+      mediaBox.addEventListener('touchend', (e) => { const t = Date.now(); if (t - lastTap < 320) { lastTap = 0; toReels(e); } else lastTap = t; }, { passive: false });
+    }
+    // Instagram-style frame: the container takes the shape of the first photo/video (kept between 4:5 portrait and 1.91:1 landscape)
+    // and the media fills it completely, so there is never empty space around a post.
+    if (mediaBox && !singleTextPost && mediaBox.classList && mediaBox.classList.contains('pmedia')) {
+      mediaBox.classList.add('fit');
+      const setAr = (w, hh) => { if (!w || !hh) return; mediaBox.style.setProperty('--ar', String(Math.min(1.91, Math.max(0.8, w / hh)))); };
+      const m0 = slideStage.querySelector('img,video');
+      if (m0 && m0.tagName === 'IMG') { if (m0.complete && m0.naturalWidth) setAr(m0.naturalWidth, m0.naturalHeight); else m0.addEventListener('load', () => setAr(m0.naturalWidth, m0.naturalHeight), { once: true }); }
+      else if (m0) { if (m0.videoWidth) setAr(m0.videoWidth, m0.videoHeight); else m0.addEventListener('loadedmetadata', () => setAr(m0.videoWidth, m0.videoHeight), { once: true }); }
+    }
+
     const inline = h('div', { class: 'cmts', hidden: true });
     let inlineLoaded = false;
 
@@ -915,6 +937,7 @@ const mediaBox = postItems.length
           }
         }) : null,
         mine ? it('Edit caption', editModal) : null,
+        mine && TC.boost && ((p.media && p.media.url) || (p.items || []).some((x) => x.type === 'media')) ? it('Boost this ' + (p.is_reel ? 'reel' : 'post'), () => TC.boost({ post_id: p.id, label: p.is_reel ? 'reel' : 'post', format: p.media ? p.media.kind : 'image' })) : null,
         mine && p.media ? it(p.allow_repost ? 'Turn off reposts' : 'Allow reposts', async () => {
           try {
             await TC.api.post(`/api/posts/${p.id}/repost-setting`, { allow: !p.allow_repost });
@@ -1055,6 +1078,7 @@ const mediaBox = postItems.length
         saveBtn
       ),
 
+      p.views ? h('div', { class: 'post-views muted small', style: 'padding:0 12px 4px' }, TC.fmt.num(p.views) + ' view' + (p.views === 1 ? '' : 's')) : h('div', { class: 'post-views muted small', style: 'padding:0 12px;display:none' }),
       mediaBox ? capEl : null,
       viewAll,
       rp ? TC.link('/post/' + p.id, { class: 'orig' }, 'View original →') : null,

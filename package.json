@@ -1,15 +1,15 @@
 {
-  "name": "topchat",
-  "version": "1.9.1",
+  "name": "tokpat",
+  "version": "1.10.0",
   "private": true,
-  "description": "TopChat \u2014 social platform: feed, stories, reels, messaging, marketplace, ads, creators (zero npm runtime dependencies)",
+  "description": "Tokpat \u2014 social platform: feed, stories, reels, messaging, marketplace, ads, creators (zero npm runtime dependencies)",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
     "start": "node --no-warnings --env-file-if-exists=.env server.js",
     "dev": "node --no-warnings --watch --env-file-if-exists=.env server.js",
-    "test": "node --test test/api.test.js test/features.test.js test/v2.test.js test/v3.test.js test/v4.test.js test/stories.test.js test/transactions.test.js test/admin-direct.test.js test/pwa.test.js test/ads-pacing.test.js",
+    "test": "node --test test/api.test.js test/features.test.js test/v2.test.js test/v3.test.js test/v4.test.js test/stories.test.js test/transactions.test.js test/admin-direct.test.js test/pwa.test.js test/ads-pacing.test.js test/auth-session.test.js test/finance.test.js",
     "test:pg": "node scripts/test-pg.js",
     "test:rest": "node scripts/test-rest.js",
     "db:setup-sql": "node scripts/build-setup-sql.js",

@@ -12,7 +12,7 @@ module.exports = (kit) => {
   const stored = (lang) => { const m = {}; for (const r of db.prepare('SELECT src, text FROM i18n_translations WHERE lang=?').all(lang)) if (inCatalog.has(r.src)) m[r.src] = r.text; return m; };
   const configured = () => !!(kit.llmConfigured && kit.llmConfigured());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const SYSTEM = (l) => `You are a professional software localizer. Translate user-interface strings from English into ${l.name} (${l.native}, code ${l.code}). Rules: keep placeholders such as {0} {1} exactly as they are; keep emoji, symbols, leading/trailing punctuation and spaces; keep the brand name TopChat unchanged; use natural, concise wording a native speaker would use in an app; do not add explanations. Reply ONLY with JSON: {"translations":["...", "..."]} with exactly one entry per input string, in the same order.`;
+  const SYSTEM = (l) => `You are a professional software localizer. Translate user-interface strings from English into ${l.name} (${l.native}, code ${l.code}). Rules: keep placeholders such as {0} {1} exactly as they are; keep emoji, symbols, leading/trailing punctuation and spaces; keep the brand name Tokpat unchanged; use natural, concise wording a native speaker would use in an app; do not add explanations. Reply ONLY with JSON: {"translations":["...", "..."]} with exactly one entry per input string, in the same order.`;
   async function translateBatch(l, batch) {
     const raw = await kit.llm({ parts: [{ text: JSON.stringify(batch) }], system: SYSTEM(l), json: true, temperature: 0.1, maxTokens: 2048 });
     let arr; try { arr = JSON.parse(raw).translations; } catch { throw new Error('bad-json'); }

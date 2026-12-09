@@ -60,7 +60,7 @@ module.exports = (kit) => {
       const token = crypto.randomBytes(32).toString('base64url');
       db.prepare('INSERT INTO admin_password_resets(user_id,token_hash,expires_at) VALUES (?,?, unixepoch() + 1800)').run(u.id, sha(token));
       A.audit(u.id, 'admin.recovery.requested', email, 'reset link emailed', c.ip);
-      kit.sendMail(u.email, 'TopChat administrator password reset', `Use this link within 30 minutes to choose a new administrator password:\n${kit.baseUrl(c.req)}/tc-control?reset=${token}\n\nYour authenticator code is still required to sign in. If you did not ask for this, ignore this email and consider changing your password.`)
+      kit.sendMail(u.email, 'Tokpat administrator password reset', `Use this link within 30 minutes to choose a new administrator password:\n${kit.baseUrl(c.req)}/tc-control?reset=${token}\n\nYour authenticator code is still required to sign in. If you did not ask for this, ignore this email and consider changing your password.`)
         .catch((e) => console.error('[topchat] admin reset email failed:', e.message));
     } else if (u) A.audit(u.id, 'admin.recovery.requested', email, 'email not configured; console recovery required', c.ip);
     // Same answer whether or not the account exists.

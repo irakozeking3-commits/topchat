@@ -17,7 +17,7 @@ module.exports = (kit) => {
     FROM products p JOIN shops s ON s.id=p.shop_id LEFT JOIN categories c ON c.id=p.category_id`;
   const shape = (r) => ({ id: r.id, title: r.title, description: r.description, price_rwf: r.price_rwf, compare_at_rwf: r.compare_at_rwf || null,
     discount_percent: r.compare_at_rwf && r.compare_at_rwf > r.price_rwf ? Math.round((1 - r.price_rwf / r.compare_at_rwf) * 100) : 0,
-    stock: r.stock, available: r.stock > 0 && r.status === 'active', condition: r.condition, location: r.location, brand: r.brand || '', featured: !!r.featured, delivery_info: r.delivery_info, status: r.status, image: r.image || null,
+    stock: r.stock, available: r.stock > 0 && r.status === 'active', condition: r.condition, location: r.location, country: r.country || 'Rwanda', place: r.place || '', brand: r.brand || '', featured: !!r.featured, delivery_info: r.delivery_info, status: r.status, image: r.image || null,
     rating: r.rating || null, review_count: r.review_count, wished: !!r.wished, views: r.views, created_at: r.created_at,
     shop: { id: r.shop_id, name: r.shop_name, slug: r.shop_slug, verified: !!r.shop_verified, owner_id: r.owner_id }, category: r.category_slug ? { slug: r.category_slug, name: r.category_name } : null });
   const LIVE = "p.status='active' AND s.status='active'";
@@ -41,13 +41,15 @@ module.exports = (kit) => {
     for (const r of db.prepare("SELECT slug, name FROM shops WHERE status='active' AND name LIKE ? ESCAPE '\\' LIMIT 3").all(l)) out.push({ type: 'shop', text: r.name, slug: r.slug }); return { suggestions: out.slice(0, 10) }; });
   route('GET', '/api/market/products', (c) => {
     on(); const q = c.query; const where = [LIVE]; const args = { me: c.user.id };
-    if (q.get('q')) { where.push("(p.title LIKE @q ESCAPE '\\' OR p.description LIKE @q ESCAPE '\\' OR p.brand LIKE @q ESCAPE '\\' OR s.name LIKE @q ESCAPE '\\' OR c.name LIKE @q ESCAPE '\\')"); args.q = like(String(q.get('q')).trim().slice(0, 60)); args.qstart = String(q.get('q')).trim().slice(0, 60).replace(/[%_\\]/g, '') + '%'; }
+    if (q.get('q')) { where.push("(p.title LIKE @q ESCAPE '\\' OR p.description LIKE @q ESCAPE '\\' OR p.brand LIKE @q ESCAPE '\\' OR p.place LIKE @q ESCAPE '\\' OR s.name LIKE @q ESCAPE '\\' OR c.name LIKE @q ESCAPE '\\')"); args.q = like(String(q.get('q')).trim().slice(0, 60)); args.qstart = String(q.get('q')).trim().slice(0, 60).replace(/[%_\\]/g, '') + '%'; }
     if (q.get('category')) { const ids = catIds(q.get('category')); where.push(ids.length ? `p.category_id IN (${ids.join(',')})` : '0'); }
     if (q.get('brand')) { where.push('p.brand LIKE @brand ESCAPE \'\\\''); args.brand = like(String(q.get('brand')).slice(0, 40)); }
     if (q.get('featured') === '1') where.push('p.featured=1');
     if (Number(q.get('days')) > 0) { where.push('p.created_at > unixepoch() - @days*86400'); args.days = Math.min(365, Math.floor(Number(q.get('days')))); }
     if (['new', 'used', 'refurbished'].includes(q.get('condition'))) { where.push('p.condition=@cond'); args.cond = q.get('condition'); }
     if (q.get('location')) { where.push("p.location LIKE @loc ESCAPE '\\'"); args.loc = like(q.get('location')); }
+    if (q.get('country')) { where.push("p.country LIKE @country ESCAPE '\\'"); args.country = like(String(q.get('country')).slice(0, 60)); }
+    if (q.get('place')) { where.push("(p.place LIKE @place ESCAPE '\\' OR p.location LIKE @place ESCAPE '\\')"); args.place = like(String(q.get('place')).slice(0, 60)); }
     if (q.get('shop')) { where.push('s.slug=@shop'); args.shop = q.get('shop'); }
     if (Number(q.get('min')) > 0) { where.push('p.price_rwf >= @min'); args.min = Math.floor(Number(q.get('min'))); }
     if (Number(q.get('max')) > 0) { where.push('p.price_rwf <= @max'); args.max = Math.floor(Number(q.get('max'))); }
@@ -137,7 +139,7 @@ module.exports = (kit) => {
     const sold = db.prepare("SELECT COUNT(*) n FROM orders WHERE shop_id=? AND status='delivered'").get(s.id).n;
     return { shop: { id: s.id, slug: s.slug, name: s.name, description: s.description, policies: s.policies, location: s.location, logo_url: s.logo_url, verified: !!s.verified, owner: { username: s.owner_username, full_name: s.owner_name }, created_at: s.created_at,
       rating: rate.avg || null, review_count: rate.n, completed_orders: sold, is_owner: s.owner_id === c.user.id }, products,
-      note: 'Verified means TopChat checked the seller\'s identity. It is not a guarantee of product quality.' };
+      note: 'Verified means Tokpat checked the seller\'s identity. It is not a guarantee of product quality.' };
   });
 
   // ---------- listings ----------
@@ -151,9 +153,10 @@ module.exports = (kit) => {
     const condition = b.condition !== undefined ? b.condition : (existing ? existing.condition : 'new'); if (!['new', 'used', 'refurbished'].includes(condition)) throw bad('Invalid condition.');
     let catId = existing ? existing.category_id : null;
     if (b.category !== undefined) { const c = db.prepare('SELECT id FROM categories WHERE slug=? AND active=1').get(String(b.category)); if (!c) throw bad('Choose a category.'); catId = c.id; } else if (!existing) throw bad('Choose a category.');
-    const bad1 = prohibited(title + ' ' + description); if (bad1) throw bad(`Listings with "${bad1}" are not allowed on TopChat.`);
+    const bad1 = prohibited(title + ' ' + description); if (bad1) throw bad(`Listings with "${bad1}" are not allowed on Tokpat.`);
     return { title, description, price, cmp, stock, condition, catId, location: b.location !== undefined ? String(b.location).slice(0, 60) : (existing ? existing.location : shop.location),
-      delivery: b.delivery_info !== undefined ? String(b.delivery_info).slice(0, 300) : (existing ? existing.delivery_info : ''), brand: b.brand !== undefined ? String(b.brand).trim().slice(0, 40) : (existing ? existing.brand : '') };
+      delivery: b.delivery_info !== undefined ? String(b.delivery_info).slice(0, 300) : (existing ? existing.delivery_info : ''), brand: b.brand !== undefined ? String(b.brand).trim().slice(0, 40) : (existing ? existing.brand : ''),
+      country: b.country !== undefined ? (String(b.country).trim().slice(0, 60) || 'Rwanda') : (existing ? existing.country : 'Rwanda'), place: b.place !== undefined ? String(b.place).trim().slice(0, 80) : (existing ? existing.place : '') };
   }
   function setImages(pid, uid, ids) {
     const media = ids.slice(0, 5).map((id) => kit.readyMedia(int(id, 'media'), uid, 'image'));
@@ -165,14 +168,14 @@ module.exports = (kit) => {
     if (!A.rateLimit('listing:' + shop.id, 40, 86400e3)) throw new HttpError(429, 'Daily listing limit reached.');
     const d = readProduct(c.body, shop, null);
     if (db.prepare("SELECT 1 FROM products WHERE shop_id=? AND LOWER(title)=LOWER(?) AND status<>'removed'").get(shop.id, d.title)) throw new HttpError(409, 'You already have a listing with this title.');
-    const r = db.prepare('INSERT INTO products(shop_id,category_id,title,description,price_rwf,compare_at_rwf,stock,condition,delivery_info,location,brand) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(shop.id, d.catId, d.title, d.description, d.price, d.cmp, d.stock, d.condition, d.delivery, d.location, d.brand);
+    const r = db.prepare('INSERT INTO products(shop_id,category_id,title,description,price_rwf,compare_at_rwf,stock,condition,delivery_info,location,brand,country,place) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(shop.id, d.catId, d.title, d.description, d.price, d.cmp, d.stock, d.condition, d.delivery, d.location, d.brand, d.country, d.place);
     const pid = Number(r.lastInsertRowid); if (Array.isArray(c.body.media_ids)) setImages(pid, c.user.id, c.body.media_ids);
     return { product: getProduct(pid, c.user.id, true) };
   });
   route('PATCH', '/api/market/products/:id', (c) => {
     const shop = mustShop(c.user.id); const id = int(c.params.id); const ex = db.prepare("SELECT * FROM products WHERE id=? AND shop_id=? AND status<>'removed'").get(id, shop.id); if (!ex) throw notFound('Product not found');
     const d = readProduct(c.body, shop, ex); const status = c.body.status === 'hidden' ? 'hidden' : c.body.status === 'active' ? 'active' : ex.status;
-    db.prepare('UPDATE products SET category_id=?, title=?, description=?, price_rwf=?, compare_at_rwf=?, stock=?, condition=?, delivery_info=?, location=?, brand=?, status=? WHERE id=?').run(d.catId, d.title, d.description, d.price, d.cmp, d.stock, d.condition, d.delivery, d.location, d.brand, status, id);
+    db.prepare('UPDATE products SET category_id=?, title=?, description=?, price_rwf=?, compare_at_rwf=?, stock=?, condition=?, delivery_info=?, location=?, brand=?, country=?, place=?, status=? WHERE id=?').run(d.catId, d.title, d.description, d.price, d.cmp, d.stock, d.condition, d.delivery, d.location, d.brand, d.country, d.place, status, id);
     if (Array.isArray(c.body.media_ids)) setImages(id, c.user.id, c.body.media_ids);
     return { product: getProduct(id, c.user.id, true) };
   });
@@ -219,8 +222,9 @@ module.exports = (kit) => {
     const isBuyer = o.buyer_id === me; const returnOk = o.status === 'delivered' && o.delivered_at && o.delivered_at > kit.now() - 7 * 86400;
     return { id: o.id, status: o.status, total_rwf: o.total_rwf, items, shop: { name: shop.name, slug: shop.slug, owner_username: shop.owner_username }, buyer, delivery_address: o.delivery_address, contact_phone: o.contact_phone,
       tracking_note: o.tracking_note, seller_note: o.seller_note, created_at: o.created_at, updated_at: o.updated_at, delivered_at: o.delivered_at, payment: pay || null,
-      can: isBuyer ? { pay: o.status === 'accepted', cancel: ['requested', 'accepted', 'paid'].includes(o.status), confirm: o.status === 'shipped', return: returnOk, review: o.status === 'delivered' }
-        : { accept: o.status === 'requested', reject: o.status === 'requested', ship: o.status === 'paid', decide_return: o.status === 'refund_requested' } };
+      escrow: kit.escrow ? kit.escrow.info(o, isBuyer) : null,
+      can: isBuyer ? { pay: o.status === 'accepted', cancel: ['requested', 'accepted', 'paid'].includes(o.status), confirm: ['paid', 'shipped'].includes(o.status), dispute: o.status === 'shipped' && !db.prepare('SELECT 1 FROM order_disputes WHERE order_id=?').get(o.id), withdraw_dispute: !!db.prepare("SELECT 1 FROM order_disputes WHERE order_id=? AND status='open'").get(o.id), return: returnOk, review: o.status === 'delivered' }
+        : { accept: o.status === 'requested', reject: o.status === 'requested', ship: o.status === 'paid', complete: ['paid', 'shipped'].includes(o.status), cancel_paid: o.status === 'paid', reply_dispute: !!db.prepare("SELECT 1 FROM order_disputes WHERE order_id=? AND status='open'").get(o.id), decide_return: o.status === 'refund_requested' } };
   }
   const orderFor = (id, me) => { const o = db.prepare('SELECT o.*, s.owner_id FROM orders o JOIN shops s ON s.id=o.shop_id WHERE o.id=?').get(id); if (!o || (o.buyer_id !== me && o.owner_id !== me)) throw notFound('Order not found'); return o; };
   route('POST', '/api/market/checkout', (c) => {
@@ -258,11 +262,9 @@ module.exports = (kit) => {
     notifySystem(o.owner_id, 'order_cancelled', `Order #${o.id} was cancelled by the buyer.`, '/sell');
     return { ok: true, refund_pending: o.status === 'paid' }; });
   route('POST', '/api/market/orders/:id/ship', (c) => { const o = sellerOrder(c); if (o.status !== 'paid') throw bad('Only paid orders can be shipped.');
-    setStatus(o.id, 'shipped', { tracking: String(c.body.note || '').slice(0, 300) || 'Shipped' }); notifySystem(o.buyer_id, 'order_shipped', `Order #${o.id} is on its way.`, '/orders'); return { ok: true }; });
-  route('POST', '/api/market/orders/:id/confirm', (c) => { const o = buyerOrder(c); if (o.status !== 'shipped') throw bad('Only shipped orders can be confirmed.');
-    db.exec('BEGIN'); try { setStatus(o.id, 'delivered', { delivered: kit.now() }); const fee = Math.floor(o.total_rwf * settingNum('marketplace_fee_percent', 0) / 100);
-      kit.creditWallet(o.owner_id, 'sale', o.total_rwf - fee, 'order:' + o.id, `Sale: order #${o.id}`); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
-    notifySystem(o.owner_id, 'order_delivered', `Order #${o.id} was confirmed delivered. The earnings are in your wallet.`, '/wallet'); return { ok: true }; });
+    setStatus(o.id, 'shipped', { tracking: String(c.body.note || '').slice(0, 300) || 'Shipped' }); db.prepare('UPDATE order_trust SET auto_release_at=? WHERE order_id=?').run(kit.now() + settingNum('order_confirm_days', 5) * 86400, kit.escrow.ensure(o).order_id); notifySystem(o.buyer_id, 'order_shipped', `Order #${o.id} is on its way. Your payment is held safely: give the delivery code only when you have the goods, and confirm or report a problem within ${settingNum('order_confirm_days', 5)} days.`, '/orders'); return { ok: true }; });
+  route('POST', '/api/market/orders/:id/confirm', (c) => { const o = buyerOrder(c); if (!['paid', 'shipped'].includes(o.status)) throw bad('Only paid orders can be confirmed.');
+    if (!kit.escrow.release(o, 'buyer')) throw bad('This order was already completed.'); return { ok: true }; });
   route('POST', '/api/market/orders/:id/return', (c) => { const o = buyerOrder(c); if (o.status !== 'delivered' || !o.delivered_at || o.delivered_at < kit.now() - 7 * 86400) throw bad('Returns can be requested within 7 days of delivery.');
     setStatus(o.id, 'refund_requested', { note: String(clip(c.body.reason, 300, 'Reason')) }); notifySystem(o.owner_id, 'return_request', `Return requested for order #${o.id}`, '/sell'); return { ok: true }; });
   route('POST', '/api/market/orders/:id/return-decision', (c) => { const o = sellerOrder(c); if (o.status !== 'refund_requested') throw bad('There is no return request.');
@@ -284,9 +286,9 @@ module.exports = (kit) => {
 
   // order payment (MTN MoMo / Airtel Money) — amount always comes from the database
   kit.payables.order = {
-    resolve(user, id) { const o = db.prepare("SELECT * FROM orders WHERE id=? AND buyer_id=? AND status='accepted'").get(id, user.id); if (!o) throw bad('This order cannot be paid right now.'); return { amount_rwf: o.total_rwf, description: 'TopChat order ' + id }; },
+    resolve(user, id) { const o = db.prepare("SELECT * FROM orders WHERE id=? AND buyer_id=? AND status='accepted'").get(id, user.id); if (!o) throw bad('This order cannot be paid right now.'); return { amount_rwf: o.total_rwf, description: 'Tokpat order ' + id }; },
     onSuccess(p) { const o = db.prepare('SELECT o.*, s.owner_id FROM orders o JOIN shops s ON s.id=o.shop_id WHERE o.id=?').get(p.ref_id); if (!o) return;
-      if (o.status === 'accepted') { setStatus(o.id, 'paid'); notifySystem(o.owner_id, 'order_paid', `Order #${o.id} was paid. Please ship it.`, '/sell'); notifySystem(o.buyer_id, 'order_paid', `Payment received for order #${o.id}.`, '/orders'); }
+      if (o.status === 'accepted') { setStatus(o.id, 'paid'); kit.escrow.ensure(o); notifySystem(o.owner_id, 'order_paid', `Order #${o.id} was paid and the money is held safely until delivery. Please ship it within ${settingNum('order_ship_days', 5)} days.`, '/sell'); notifySystem(o.buyer_id, 'order_paid', `Payment received for order #${o.id}.`, '/orders'); }
       else { refundNow(o, 'Payment arrived after the order was closed'); } },
     onFail() {},
   };
@@ -349,5 +351,5 @@ module.exports = (kit) => {
   route('POST', '/api/tc/categories/:id/active', { admin: true }, (c) => { db.prepare('UPDATE categories SET active=? WHERE id=?').run(c.body.active ? 1 : 0, int(c.params.id)); A.audit(c.admin.id, 'category.active', 'cat:' + c.params.id, String(!!c.body.active), c.ip); return { ok: true }; });
   route('POST', '/api/tc/refunds/:id/process', { admin: true }, (c) => { const id = int(c.params.id); const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(id); if (!r) throw notFound('Refund not found'); if (r.status !== 'pending') throw bad('Already processed.');
     const ref = String(c.body.reference || '').trim().slice(0, 80); if (!ref) throw bad('Enter the mobile-money reference you refunded with.');
-    db.prepare("UPDATE refunds SET status='processed', reference=?, processed_at=unixepoch() WHERE id=?").run(ref, id); notifySystem(r.user_id, 'refund', `A refund of RWF ${r.amount_rwf.toLocaleString('en-US')} was sent (ref ${ref}).`, '/orders'); A.audit(c.admin.id, 'refund.processed', 'refund:' + id, ref, c.ip); return { ok: true }; });
+    db.prepare("UPDATE refunds SET status='processed', reference=?, processed_at=unixepoch() WHERE id=?").run(ref, id); if (kit.fin_refundProcessed) kit.fin_refundProcessed(r); notifySystem(r.user_id, 'refund', `A refund of RWF ${r.amount_rwf.toLocaleString('en-US')} was sent (ref ${ref}).`, '/orders'); A.audit(c.admin.id, 'refund.processed', 'refund:' + id, ref, c.ip); return { ok: true }; });
 };

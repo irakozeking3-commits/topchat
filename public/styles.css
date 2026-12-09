@@ -214,7 +214,7 @@ textarea.input{resize:vertical;min-height:90px}
 .admin-wide{max-width:1000px}
 [hidden]{display:none!important}
 
-/* ===== backgrounds: default TopChat colours, presets (Instagram-warm + Snapchat-bright mixes) or the user's own image ===== */
+/* ===== backgrounds: default Tokpat colours, presets (Instagram-warm + Snapchat-bright mixes) or the user's own image ===== */
 :root[data-bg=aurora] body::before{background:radial-gradient(700px 480px at 12% -5%,rgba(139,92,246,.5),transparent 70%),radial-gradient(600px 420px at 95% 10%,rgba(56,189,248,.4),transparent 70%),radial-gradient(500px 400px at 50% 105%,rgba(52,211,153,.25),transparent 70%)}
 :root[data-bg=sunset] body::before{background:radial-gradient(700px 480px at 10% -5%,rgba(253,29,29,.35),transparent 70%),radial-gradient(600px 420px at 95% 8%,rgba(252,176,69,.4),transparent 70%),radial-gradient(500px 400px at 40% 105%,rgba(131,58,180,.4),transparent 70%)}
 :root[data-bg=snap] body::before{background:radial-gradient(700px 480px at 10% -5%,rgba(255,252,0,.28),transparent 70%),radial-gradient(600px 420px at 100% 20%,rgba(0,170,255,.3),transparent 70%),radial-gradient(500px 400px at 30% 105%,rgba(255,70,170,.3),transparent 70%)}

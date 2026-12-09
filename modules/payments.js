@@ -123,7 +123,7 @@ module.exports = (kit) => {
       }
     } catch (e) {
       // A transient Supabase timeout must not become an uncaught timer error
-      // that terminates the whole TopChat process. The next cycle retries.
+      // that terminates the whole Tokpat process. The next cycle retries.
       console.error('[topchat] payment polling failed; will retry:', e && e.message || e);
     } finally {
       paymentPollRunning = false;
@@ -132,7 +132,7 @@ module.exports = (kit) => {
   setInterval(paymentPoll, 8000).unref();
 
   route('POST', '/api/payments', async (c) => {
-    if (!A.rateLimit('pay:' + c.user.id, 12, 3600e3)) throw new HttpError(429, 'Too many payment attempts. Try again later.');
+    if (!A.rateLimit('pay:' + c.user.id, Number(process.env.PAYMENT_LIMIT_PER_HOUR) || 12, 3600e3)) throw new HttpError(429, 'Too many payment attempts. Try again later.');
     const purpose = String(c.body.purpose || ''); const provider = c.body.provider === 'airtel' ? 'airtel' : c.body.provider === 'mtn' ? 'mtn' : null;
     const hook = kit.payables[purpose]; if (!hook) throw bad('Unknown payment purpose.'); if (!provider) throw bad('Choose MTN MoMo or Airtel Money here; other methods use /api/payments/start.');
     if (!(provider === 'mtn' ? mtnOn() : airtelOn())) throw new HttpError(503, `${provider === 'mtn' ? 'MTN MoMo' : 'Airtel Money'} payments are not configured on this server yet.`);

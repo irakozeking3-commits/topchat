@@ -137,5 +137,5 @@ test('login/forgot by phone resolve to the same account (country picked by name,
   const c = new C(); await c.post('/api/auth/signup', { ...D, method: 'phone', phone: '+254712000111', country: 'KE', username: 'kenyan_u', full_name: 'K U', password: 'password123', accept_terms: true });
   assert.equal((await new C().post('/api/auth/login', { identifier: '+254712000111', password: 'password123' })).status, 200);
   const r = await new C().post('/api/auth/forgot', { identifier: '+254712000111' }); assert.equal(r.status, 200);
-  assert.ok(db.prepare("SELECT 1 FROM password_resets WHERE user_id=(SELECT id FROM users WHERE username='kenyan_u')").get(), 'reset request recorded for the phone account');
+  assert.equal(r.data.mode, 'code', 'self-service (recovery code): nothing is queued for an administrator'); assert.equal(db.prepare("SELECT COUNT(*) n FROM password_resets WHERE kind='request'").get().n, 0);
 });

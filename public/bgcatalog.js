@@ -1,4 +1,4 @@
-/* Ready-made TopChat backgrounds (shared by browser and server so ids are validated from one list).
+/* Ready-made Tokpat backgrounds (shared by browser and server so ids are validated from one list).
    Everything is generated locally (CSS + inline SVG) – no external images, nothing to download. */
 (function (root) {
   const svg = (inner, w = 1600, h = 900) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='xMidYMid slice'>${inner}</svg>`)}") center/cover no-repeat`;

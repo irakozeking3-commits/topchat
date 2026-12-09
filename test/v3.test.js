@@ -24,6 +24,8 @@ class C { constructor() { this.jar = ''; }
   get(u) { return this.req('GET', u); } post(u, b) { return this.req('POST', u, b || {}); } patch(u, b) { return this.req('PATCH', u, b || {}); } raw(u) { return this.req('GET', u, null, true); } }
 const mk = async (n) => { const c = new C(); const r = await c.post('/api/auth/signup', { ...D, email: `${n}@example.test`, username: n, full_name: 'Name ' + n, password: 'password123', accept_terms: true }); assert.equal(r.status, 200, JSON.stringify(r.data)); return c; };
 
+const viewPost = async (c, id) => { await c.post(`/api/posts/${id}/view`, { phase: 'start' }); db.prepare('UPDATE post_view_starts SET started_at=started_at-10 WHERE post_id=?').run(id); return c.post(`/api/posts/${id}/view`, { phase: 'count' }); };
+
 test('identity methods are honest when unconfigured', async () => {
   const c = new C(); const p = (await c.get('/api/auth/providers')).data; assert.deepEqual([p.phone, p.google, p.email_verification], [false, false, false]);
   assert.equal((await c.post('/api/auth/phone/start', { phone: '+250788000000' })).status, 503);
@@ -162,7 +164,7 @@ test('copyright: statuses, excluded views/likes/revenue, disputes, decision hist
   assert.equal(st(text.id), 'approved', 'text-only has nothing to scan'); assert.equal(st(vid.id), 'pending_review', 'media waits for review when no provider is configured');
   assert.match(db.prepare('SELECT note FROM content_copyright WHERE post_id=?').get(vid.id).note, /not configured/);
   // views: unique per viewer/day, not by the author, only eligible content counts
-  for (const p of [text, vid]) { await v1.post(`/api/posts/${p.id}/view`); await v1.post(`/api/posts/${p.id}/view`); await v2.post(`/api/posts/${p.id}/view`); await cr.post(`/api/posts/${p.id}/view`); }
+  for (const p of [text, vid]) { await viewPost(v1, p.id); await viewPost(v1, p.id); await viewPost(v2, p.id); await viewPost(cr, p.id); }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM post_views WHERE post_id=?').get(text.id).n, 2, 'unique per viewer, author excluded');
   await v1.post(`/api/posts/${text.id}/like`); await v1.post(`/api/posts/${vid.id}/like`); await v2.post(`/api/posts/${vid.id}/like`);
   db.prepare("UPDATE platform_settings SET value='1000' WHERE key='creator_rpm_rwf'").run();
@@ -202,16 +204,10 @@ test('copyright admin: flag, decision history, dispute accept restores eligibili
   assert.equal((await adm.post(`/api/tc/copyright/${p1.id}/decide`, { status: 'copyright_detected', note: 'Matches a commercial track' })).status, 200); assert.equal(st(p1.id), 'copyright_detected');
   assert.equal((await adm.post(`/api/tc/copyright/${p2.id}/decide`, { status: 'approved', note: 'Original footage' })).status, 200);
   const list = (await adm.get('/api/tc/copyright?status=copyright_detected')).data; assert.equal(list.items.length >= 1, true); assert.equal(list.provider.configured, false);
-  // revenue: only the approved post's views pay, and only for monetized creators
-  db.prepare("UPDATE platform_settings SET value='2000' WHERE key='creator_rpm_rwf'").run();
-  for (const p of [p1, p2]) for (const v of [vw, vw2]) await v.post(`/api/posts/${p.id}/view`);
-  let prev = (await adm.get('/api/tc/creator-revenue')).data; assert.equal(prev.lines.length, 0, 'creator not monetized yet => no payout'); assert.equal(prev.excluded_views >= 2, true);
+  // views are recorded for eligible and excluded posts; the old manual revenue run is gone (410), money now comes only from ad revenue
+  for (const p of [p1, p2]) for (const v of [vw, vw2]) await viewPost(v, p.id);
+  assert.equal((await adm.post('/api/tc/creator-revenue/run', { confirm: true })).status, 410, 'manual creator payouts were removed');
   db.prepare("INSERT INTO monetization_applications(user_id,status,followers,likes,applied_at) VALUES (?, 'approved', 0, 0, unixepoch())").run(crId);
-  prev = (await adm.get('/api/tc/creator-revenue')).data; assert.equal(prev.lines.length, 1); assert.equal(prev.lines[0].views, 2, 'only the approved post counts'); assert.equal(prev.lines[0].amount_rwf, 4);
-  assert.equal((await adm.post('/api/tc/creator-revenue/run', {})).status, 400, 'needs explicit confirmation');
-  db.prepare("UPDATE platform_settings SET value='1000000' WHERE key='creator_rpm_rwf'").run(); const big = (await adm.post('/api/tc/creator-revenue/run', { confirm: true })); assert.equal(big.status, 200, JSON.stringify(big.data)); assert.equal(big.data.total_rwf, 2000);
-  assert.equal((await adm.post('/api/tc/creator-revenue/run', { confirm: true })).status, 400, 'the same views cannot be paid twice');
-  const bal = db.prepare('SELECT COALESCE(SUM(amount_rwf),0) n FROM wallet_ledger WHERE user_id=?').get(crId).n; assert.equal(bal, 2000); assert.equal((await cr.get('/api/creator/dashboard')).data.summary.approved_revenue_rwf, 2000);
   // dispute accept
   await cr.post(`/api/creator/posts/${p1.id}/dispute`, { reason: 'I filmed and scored this myself; I can show the project files.' }); assert.equal(st(p1.id), 'disputed');
   const disp = (await adm.get('/api/tc/copyright/disputes')).data.disputes.find((d) => d.post_id === p1.id && d.status === 'open'); assert.ok(disp);

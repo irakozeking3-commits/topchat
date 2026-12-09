@@ -1,5 +1,5 @@
 'use strict';
-// TEST HELPER ONLY. Imitates the part of Supabase's REST API that TopChat uses (POST /rest/v1/rpc/<function>) on top of a local PostgreSQL,
+// TEST HELPER ONLY. Imitates the part of Supabase's REST API that Tokpat uses (POST /rest/v1/rpc/<function>) on top of a local PostgreSQL,
 // so the REST transport can be tested without a Supabase project. It checks the apikey like the real gateway would:
 //   MOCK_SECRET_KEY = service role (allowed), anything else = 401. MOCK_PUBLISHABLE_KEY is treated as "anon": the functions are revoked from it -> 404.
 const http = require('node:http'); const { PgClient } = require('../lib/pgwire');

@@ -16,6 +16,7 @@
   const err = (e) => toast(e.message || 'Something went wrong');
   const uid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const cname = (c) => (c.is_group ? c.title || 'Group' : c.user ? c.user.username : 'Chat');
+  const cnameT = (c) => (c.is_group || !c.user || !TC.vtick ? cname(c) : [cname(c), TC.vtick(c.user)]);
   const cav = (c, cls) => (c.is_group ? (c.image_url ? avatar({ full_name: c.title, avatar_url: c.image_url }, cls) : h('span', { class: 'av ' + (cls || '') }, icon('users2'))) : avatar(c.user, cls));
   const lastSeen = (u) => (!u ? '' : u.online ? 'Active now' : u.last_seen_at ? (ago(u.last_seen_at) === 'now' ? 'Active now' : 'Active ' + ago(u.last_seen_at) + ' ago') : '@' + u.username);
   const csub = (c) => (c.is_group ? `${(c.members || []).length} members` : lastSeen(c.user));
@@ -47,7 +48,7 @@
       const last = c.last_message; const prev = last ? (last.system ? '' : (last.sender_id === me().id ? 'You: ' : c.is_group && memberOf(c, last.sender_id) ? memberOf(c, last.sender_id).username.split(' ')[0] + ': ' : '') + last.body) : 'Say hello 👋';
       const menu = h('button', { class: 'icon-btn rowmenu', 'aria-label': 'Chat options', onclick: (e) => { e.stopPropagation(); rowMenu(c, e.currentTarget); } }, icon('more'));
       return h('div', { class: 'convwrap' }, h('button', { class: 'conv' + (c.unread ? ' unread' : '') + (M.pageId === c.id ? ' sel' : ''), onclick: () => open(c.id) },
-        cav(c), h('div', { class: 'meta' }, h('div', { class: 'nm' }, cname(c), c.pinned ? h('span', { class: 'mini', title: 'Pinned' }, icon('pin')) : null, c.muted ? h('span', { class: 'mini', title: 'Muted' }, icon('bellOff')) : null), h('div', { class: 'pv' }, prev)),
+        cav(c), h('div', { class: 'meta' }, h('div', { class: 'nm' }, cnameT(c), c.pinned ? h('span', { class: 'mini', title: 'Pinned' }, icon('pin')) : null, c.muted ? h('span', { class: 'mini', title: 'Muted' }, icon('bellOff')) : null), h('div', { class: 'pv' }, prev)),
         h('div', { class: 'small muted' }, last ? ago(last.created_at) : ''), c.unread ? h('span', { class: 'badge' }, c.unread > 99 ? '99+' : c.unread) : null), menu);
     };
     function rowMenu(c, anchor) {
@@ -154,7 +155,7 @@
     const c = convOf(w.id); if (!c || !w.headEl) return;
     w.headEl.querySelector('.hdav').replaceWith((w.avEl = h('span', { class: 'hdav' }, cav(c, 'sm'))));
     const typers = Object.entries(w.typing).filter(([, t]) => t > Date.now()).map(([id]) => (memberOf(c, Number(id)) || { username: 'Someone' }).username);
-    w.titleEl.replaceChildren(cname(c), h('small', {}, typers.length ? (c.is_group ? typers.join(', ') + ' typing…' : 'typing…') : csub(c)));
+    w.titleEl.replaceChildren(...[].concat(cnameT(c)), h('small', {}, typers.length ? (c.is_group ? typers.join(', ') + ' typing…' : 'typing…') : csub(c)));
     w.reqEl.hidden = !c.request; w.composeEl.hidden = !!c.request;
     if (c.request) w.reqEl.replaceChildren(h('p', { class: 'small' }, `${cname(c)} wants to message you. They will not see that you read it until you accept.`),
       h('div', { class: 'row', style: 'justify-content:center;flex-wrap:wrap' }, h('button', { class: 'btn primary sm', onclick: () => respond(w, 'accept') }, 'Accept'), h('button', { class: 'btn sm', onclick: () => respond(w, 'decline') }, 'Decline'), h('button', { class: 'btn sm danger', onclick: () => respond(w, 'block') }, 'Block')));
@@ -221,7 +222,7 @@
     const tools = m.id && !m.deleted ? h('div', { class: 'mtools' }, h('button', { 'aria-label': 'React', title: 'React', onclick: (e) => reactPicker(w, m, e.currentTarget) }, '☺'), h('button', { 'aria-label': 'Reply', title: 'Reply', onclick: () => setReply(w, m) }, icon('reply')), h('button', { 'aria-label': 'More', title: 'More', onclick: (e) => msgMenu(w, m, mine, e.currentTarget) }, icon('more'))) : null;
     const inner = m.deleted ? h('span', { class: 'unsent' }, mine ? 'You unsent a message' : 'Message unsent') : [m.forwarded ? h('div', { class: 'fwd' }, icon('fwd'), ' Forwarded') : null, quoted ? h('div', { class: 'q' }, quoted.deleted ? 'Message unsent' : quoted.body || LABEL[(quoted.attachment || {}).kind] || '📎 Attachment') : null, m.attachment ? attNode(m.attachment) : null, m.body ? h('span', { 'data-notranslate': '' }, m.body) : null];
     return h('div', { class: 'mrow' + (mine ? ' me' : ''), 'data-id': m.id || '' }, who ? h('span', { class: 'mav' }, showName ? avatar(who, 'sm') : null) : null,
-      h('div', { class: 'mwrap' + (mine ? ' me' : '') }, who && showName ? h('div', { class: 'mname' }, who.username) : null, tools,
+      h('div', { class: 'mwrap' + (mine ? ' me' : '') }, who && showName ? h('div', { class: 'mname' }, who.username, TC.vtick(who)) : null, tools,
         h('div', { class: 'm' + (mine ? ' me' : '') + (m.deleted ? ' gone' : ''), title: m.created_at ? new Date(m.created_at * 1000).toLocaleString() : '', onclick: (e) => { if (isMobile() && !e.target.closest('a,button,video,audio,img')) e.currentTarget.parentNode.classList.toggle('tap'); } }, inner,
           Object.keys(rx).length ? h('span', { class: 'rx' }, Object.entries(rx).map(([e, n]) => e + (n > 1 ? n : '')).join(' ')) : null)));
   }
@@ -332,7 +333,7 @@
       const title = admin ? h('div', { class: 'row' }, (() => { const i = h('input', { class: 'input', value: c.title || '', maxlength: 60, 'aria-label': 'Group name' }); return [i, h('button', { class: 'btn sm', onclick: async () => { try { await TC.api.patch('/api/conversations/' + w.id, { title: i.value }); await loadConvs(); draw(); } catch (e) { err(e); } } }, 'Rename')]; })()) : null;
       const photoBtn = admin ? h('button', { class: 'btn sm', onclick: async () => { const cfg = await TC.config(); if (!cfg.uploads) return toast('Photo uploads need Supabase storage.'); const f = await TC.pickFile('image/jpeg,image/png,image/webp'); if (!f) return; try { f._maxDim = 640; const up = await TC.upload(f, 'image'); await TC.api.patch('/api/conversations/' + w.id, { image_media_id: up.media_id }); await loadConvs(); draw(); } catch (e) { err(e); } } }, icon('camera'), 'Change group photo') : null;
       root.replaceChildren(h('div', { class: 'cd-head' }, h('button', { class: 'icon-btn', 'aria-label': 'Close details', onclick: close }, icon('back')), h('b', {}, 'Details')),
-        h('div', { class: 'cd-body' }, h('div', { class: 'center' }, cav(c, 'lg'), h('h3', { style: 'margin:8px 0 0' }, cname(c)), h('div', { class: 'muted small' }, csub(c)), photoBtn),
+        h('div', { class: 'cd-body' }, h('div', { class: 'center' }, cav(c, 'lg'), h('h3', { style: 'margin:8px 0 0' }, cnameT(c)), h('div', { class: 'muted small' }, csub(c)), photoBtn),
           title, c.user ? h('div', { class: 'row', style: 'margin:10px 0;justify-content:center' }, TC.link('/u/' + c.user.username, { class: 'btn sm', onclick: close }, 'View profile')) : null,
           h('div', { class: 'cd-sec' }, mute, h('button', { class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => doPin(c).then(draw) }, icon('pin'), c.pinned ? 'Unpin chat' : 'Pin chat')),
           h('div', { class: 'cd-sec' }, sq, sres), mem, h('h4', {}, 'Shared media & files'), media,
@@ -357,7 +358,7 @@
     const input = h('input', { class: 'input', placeholder: 'Reply…', 'aria-label': 'Reply to ' + cname(c), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); quick(); } } });
     const quick = async () => { const body = input.value.trim(); if (!body) return; try { await TC.api.post(`/api/conversations/${c.id}/messages`, { body, client_id: uid() }); el.kill(); } catch (e) { toast(e.message); } };
     const sender = c.is_group && from ? from.username + ': ' : '';
-    const el = TC.toast(h('div', {}, h('div', { class: 'row' }, cav(c), h('div', { class: 'grow', style: 'min-width:0;cursor:pointer', onclick: () => { el.kill(); openConv(c.id); } }, h('b', {}, cname(c)), c.request ? h('span', { class: 'pill', style: 'margin-left:6px' }, 'Request') : null,
+    const el = TC.toast(h('div', {}, h('div', { class: 'row' }, cav(c), h('div', { class: 'grow', style: 'min-width:0;cursor:pointer', onclick: () => { el.kill(); openConv(c.id); } }, h('b', {}, cnameT(c)), c.request ? h('span', { class: 'pill', style: 'margin-left:6px' }, 'Request') : null,
       h('div', { class: 'small muted', style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, p.message_preview ? sender + msgLabel(m) : 'New message')), h('button', { class: 'icon-btn', 'aria-label': 'Dismiss', onclick: () => el.kill() }, icon('x'))),
       c.request ? null : h('div', { class: 'reply' }, input, h('button', { class: 'btn primary sm', onclick: quick }, 'Send'))), 9000);
     M.toasts.set(c.id, el); if (p.message_sound) beep();
@@ -393,7 +394,7 @@
   TC.notifText = (n) => {
     if (n.message) return h('span', {}, n.message);
     const who = n.actor ? n.actor.username : n.username; const t = { like: 'liked your post', comment: 'commented on your post', reply: 'replied to your comment', follow: 'started following you', repost: 'reposted your post' }[n.type] || 'sent you an update';
-    return h('span', {}, h('b', {}, who || 'Someone'), ' ' + t);
+    return h('span', {}, h('b', {}, who || 'Someone'), (n.actor && n.actor.verified) || n.verified ? TC.vtick({ verified: true }) : null, ' ' + t);
   };
 
   // ---------- lifecycle ----------

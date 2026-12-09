@@ -1,4 +1,4 @@
-/* TopChat v2 additions: logo, password eye, navigation, post card, comment panel, themes. Loaded after styles.css. */
+/* Tokpat v2 additions: logo, password eye, navigation, post card, comment panel, themes. Loaded after styles.css. */
 img.logo{display:block;object-fit:contain;flex:none;border-radius:8px}
 .brand img.logo{width:34px;height:34px}.topbar .brand img.logo{width:32px;height:32px}
 
@@ -380,7 +380,7 @@ body:has(.auth-lang) #lang-fab{display:none}
   .content.has-sg>.sg-panel{display:block;position:absolute;top:24px;left:100%;right:auto;margin-left:28px;width:270px;z-index:2}
 }
 
-/* ---- install popup (shown immediately when TopChat is opened in a browser) ---- */
+/* ---- install popup (shown immediately when Tokpat is opened in a browser) ---- */
 #tc-install{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none;animation:tciUp .35s cubic-bezier(.2,.9,.3,1.1) both}
 #tc-install .tci-box{pointer-events:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:min(520px,100%);padding:14px 16px;border-radius:18px;background:var(--bg2,#14161f);color:var(--text,#fff);border:1px solid var(--line,rgba(255,255,255,.14));box-shadow:0 18px 50px rgba(0,0,0,.5)}
 #tc-install img{border-radius:14px;flex:none}
@@ -399,3 +399,51 @@ body:has(.auth-lang) #lang-fab{display:none}
 .sv-adcard{width:100%;max-height:100%;overflow:auto;border-radius:14px}
 .sv-adcard .post{margin:0;background:var(--card,#111);border-radius:14px;overflow:hidden}
 .sv-ad-skip{position:absolute;right:14px;bottom:18px;z-index:21}
+
+/* v1.10: posts fit the container like Instagram (frame follows the media shape, media fills it) */
+.post.v2 .pmedia.fit{aspect-ratio:var(--ar,1);background:#000;position:relative;align-items:stretch}
+.post.v2 .pmedia.fit .pmedia-stage{width:100%;height:100%}
+.post.v2 .pmedia.fit .pmedia-stage>*{width:100%;height:100%;max-height:none}
+.post.v2 .pmedia.fit img,.post.v2 .pmedia.fit video{width:100%;height:100%;max-height:none;object-fit:cover;display:block}
+.post.v2 .pmedia.fit .pmedia-stage>.post-text-story{aspect-ratio:auto;height:100%}
+
+/* extra text/post backgrounds g7+ */
+.g7{background:linear-gradient(135deg,#f43f5e,#fb923c)}.post-text-story.g7{background:linear-gradient(135deg,#f43f5e,#fb923c)}
+.g8{background:linear-gradient(160deg,#0ea5e9,#6366f1)}.post-text-story.g8{background:linear-gradient(160deg,#0ea5e9,#6366f1)}
+.g9{background:linear-gradient(45deg,#22c55e,#a3e635)}.post-text-story.g9{background:linear-gradient(45deg,#22c55e,#a3e635)}
+.g10{background:linear-gradient(200deg,#a855f7,#ec4899)}.post-text-story.g10{background:linear-gradient(200deg,#a855f7,#ec4899)}
+.g11{background:linear-gradient(90deg,#14b8a6,#3b82f6)}.post-text-story.g11{background:linear-gradient(90deg,#14b8a6,#3b82f6)}
+.g12{background:linear-gradient(120deg,#f59e0b,#ef4444)}.post-text-story.g12{background:linear-gradient(120deg,#f59e0b,#ef4444)}
+.g13{background:linear-gradient(135deg,#1e293b,#475569)}.post-text-story.g13{background:linear-gradient(135deg,#1e293b,#475569)}
+.g14{background:linear-gradient(160deg,#0f172a,#7c3aed)}.post-text-story.g14{background:linear-gradient(160deg,#0f172a,#7c3aed)}
+.g15{background:linear-gradient(45deg,#be123c,#4c0519)}.post-text-story.g15{background:linear-gradient(45deg,#be123c,#4c0519)}
+.g16{background:linear-gradient(200deg,#064e3b,#10b981)}.post-text-story.g16{background:linear-gradient(200deg,#064e3b,#10b981)}
+.g17{background:linear-gradient(90deg,#1d4ed8,#38bdf8)}.post-text-story.g17{background:linear-gradient(90deg,#1d4ed8,#38bdf8)}
+.g18{background:linear-gradient(120deg,#7e22ce,#312e81)}.post-text-story.g18{background:linear-gradient(120deg,#7e22ce,#312e81)}
+.g19{background:linear-gradient(135deg,#ea580c,#facc15)}.post-text-story.g19{background:linear-gradient(135deg,#ea580c,#facc15)}
+.g20{background:linear-gradient(160deg,#db2777,#f9a8d4)}.post-text-story.g20{background:linear-gradient(160deg,#db2777,#f9a8d4)}
+.g21{background:linear-gradient(45deg,#0891b2,#a5f3fc)}.post-text-story.g21{background:linear-gradient(45deg,#0891b2,#a5f3fc)}
+.g22{background:linear-gradient(200deg,#65a30d,#fef08a)}.post-text-story.g22{background:linear-gradient(200deg,#65a30d,#fef08a)}
+.g23{background:linear-gradient(90deg,#9333ea,#f0abfc)}.post-text-story.g23{background:linear-gradient(90deg,#9333ea,#f0abfc)}
+.g24{background:linear-gradient(120deg,#dc2626,#7f1d1d)}.post-text-story.g24{background:linear-gradient(120deg,#dc2626,#7f1d1d)}
+.g25{background:linear-gradient(135deg,#0d9488,#134e4a)}.post-text-story.g25{background:linear-gradient(135deg,#0d9488,#134e4a)}
+.g26{background:linear-gradient(160deg,#2563eb,#1e3a8a)}.post-text-story.g26{background:linear-gradient(160deg,#2563eb,#1e3a8a)}
+.g27{background:linear-gradient(45deg,#fbbf24,#f97316)}.post-text-story.g27{background:linear-gradient(45deg,#fbbf24,#f97316)}
+.g28{background:linear-gradient(200deg,#4ade80,#16a34a)}.post-text-story.g28{background:linear-gradient(200deg,#4ade80,#16a34a)}
+.g29{background:linear-gradient(90deg,#fb7185,#e11d48)}.post-text-story.g29{background:linear-gradient(90deg,#fb7185,#e11d48)}
+.g30{background:linear-gradient(120deg,#818cf8,#c084fc)}.post-text-story.g30{background:linear-gradient(120deg,#818cf8,#c084fc)}
+.g31{background:linear-gradient(135deg,#111827,#374151)}.post-text-story.g31{background:linear-gradient(135deg,#111827,#374151)}
+.g32{background:linear-gradient(160deg,#f472b6,#8b5cf6)}.post-text-story.g32{background:linear-gradient(160deg,#f472b6,#8b5cf6)}
+.g33{background:linear-gradient(45deg,#34d399,#06b6d4)}.post-text-story.g33{background:linear-gradient(45deg,#34d399,#06b6d4)}
+.g34{background:linear-gradient(200deg,#fca5a5,#fcd34d)}.post-text-story.g34{background:linear-gradient(200deg,#fca5a5,#fcd34d)}
+.g35{background:linear-gradient(90deg,#6366f1,#06b6d4)}.post-text-story.g35{background:linear-gradient(90deg,#6366f1,#06b6d4)}
+.g36{background:linear-gradient(120deg,#78350f,#d97706)}.post-text-story.g36{background:linear-gradient(120deg,#78350f,#d97706)}
+.bgrow{overflow-x:auto;flex-wrap:nowrap;padding-bottom:6px}.bgdot{flex:0 0 30px}
+/* carousel (multi-post) controls */
+.post.v2 .pmedia-carousel{position:relative;touch-action:pan-y}
+.pmedia-carousel .pmedia-stage{width:100%}
+.pmedia-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.9}
+.pmedia-nav.prev{left:8px}.pmedia-nav.next{right:8px}.pmedia-nav:hover{background:rgba(0,0,0,.75)}
+.pmedia-count{position:absolute;top:10px;right:10px;z-index:3;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;line-height:1.3}
+@media(hover:none){.pmedia-nav{display:none}}
+.mk-topcats{display:flex;gap:8px;overflow-x:auto;position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:8px 0;margin:0 0 6px;-webkit-overflow-scrolling:touch}.mk-topcats .mk-chip{flex:0 0 auto;white-space:nowrap}.mk-buy{margin:6px 0 2px;width:100%}

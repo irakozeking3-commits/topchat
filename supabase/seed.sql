@@ -1,4 +1,4 @@
--- TopChat seed data (defaults the app creates on first start). Idempotent.
+-- Tokpat seed data (defaults the app creates on first start). Idempotent.
 INSERT INTO platform_settings (key, value) VALUES ('registration_open', '1') ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value) VALUES ('maintenance_mode', '0') ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value) VALUES ('ad_rate_image_per_1000_usd', '1.00') ON CONFLICT DO NOTHING;

@@ -5,7 +5,7 @@
   const { h, icon, toast, avatar, state } = TC;
   const page = TC.addPage; const err = (e) => toast(e.message);
   const THEMES = [
-    ['topchat-dark', 'TopChat Dark', '#08090D', '#8B5CF6', '#38BDF8'], ['topchat-light', 'TopChat Light', '#F6F5FB', '#7C3AED', '#0284C7'], ['midnight', 'Midnight', '#050816', '#6366F1', '#22D3EE'],
+    ['topchat-dark', 'Tokpat Dark', '#08090D', '#8B5CF6', '#38BDF8'], ['topchat-light', 'Tokpat Light', '#F6F5FB', '#7C3AED', '#0284C7'], ['midnight', 'Midnight', '#050816', '#6366F1', '#22D3EE'],
     ['purple', 'Purple', '#120A1F', '#A855F7', '#E879F9'], ['ocean', 'Ocean Blue', '#06121F', '#0EA5E9', '#38BDF8'], ['lavender', 'Lavender', '#F3EFFE', '#8B5CF6', '#A78BFA'],
     ['graphite', 'Graphite', '#121212', '#9CA3AF', '#E5E7EB'], ['emerald', 'Emerald', '#06140F', '#10B981', '#34D399'], ['rose', 'Rose', '#1A0A12', '#F43F5E', '#FB7185'], ['sunset', 'Sunset', '#1A0E0A', '#F97316', '#FBBF24'],
   ];
@@ -118,7 +118,7 @@
         const cats = [...BG.cats, 'Colours', 'Upload'];
         bgBox.replaceChildren(h('div', { class: 'bgpick' },
           h('p', { class: 'muted small', style: 'margin-top:0' }, 'Pick a background — the whole app previews it instantly. Press Done to keep it or Cancel to go back.'),
-          h('div', { class: 'cats', role: 'tablist', 'aria-label': 'Background categories' }, h('button', { type: 'button', class: sel.kind === 'default' ? 'on' : '', onclick: () => { sel = { kind: 'default', value: '' }; preview('default', ''); render(); } }, 'TopChat default'), cats.map((c) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(c === cat), class: c === cat ? 'on' : '', onclick: () => { cat = c; render(); } }, c))),
+          h('div', { class: 'cats', role: 'tablist', 'aria-label': 'Background categories' }, h('button', { type: 'button', class: sel.kind === 'default' ? 'on' : '', onclick: () => { sel = { kind: 'default', value: '' }; preview('default', ''); render(); } }, 'Tokpat default'), cats.map((c) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(c === cat), class: c === cat ? 'on' : '', onclick: () => { cat = c; render(); } }, c))),
           body(), bgMsg,
           h('div', { class: 'bgtune' },
             (() => { const r = h('input', { type: 'range', min: 20, max: 100, step: 5, value: ap.bg_intensity || 100, 'aria-label': 'Background intensity', oninput: () => { ap.bg_intensity = Number(r.value); state.me.appearance = { ...ap }; TC.applyPrefs(); lbl.textContent = r.value + '%'; }, onchange: () => save({ bg_intensity: Number(r.value) }) }); const lbl = h('span', { class: 'muted small' }, (ap.bg_intensity || 100) + '%'); return h('label', { class: 'tune' }, h('span', {}, 'Intensity'), r, lbl); })(),
@@ -130,7 +130,7 @@
       }
       render();
     }
-    const reset = h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (!(await TC.confirm('Reset appearance?', 'Theme, accent colours and background go back to the TopChat defaults.', 'Reset', true))) return; try { const r = await TC.api.del('/api/me/appearance'); ap = { ...r.appearance }; pf = { ...pf, bg_kind: 'default', bg_value: '', theme: 'dark' }; await TC.api.patch('/api/me/prefs', { theme: 'dark' }); state.me.appearance = ap; state.me.prefs = { ...state.me.prefs, ...pf }; TC.applyPrefs(); drawThemes(); drawBg(); drawColors(); paintPreview(); toast('Reset to defaults'); } catch (e) { err(e); } } }, 'Reset to default');
+    const reset = h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (!(await TC.confirm('Reset appearance?', 'Theme, accent colours and background go back to the Tokpat defaults.', 'Reset', true))) return; try { const r = await TC.api.del('/api/me/appearance'); ap = { ...r.appearance }; pf = { ...pf, bg_kind: 'default', bg_value: '', theme: 'dark' }; await TC.api.patch('/api/me/prefs', { theme: 'dark' }); state.me.appearance = ap; state.me.prefs = { ...state.me.prefs, ...pf }; TC.applyPrefs(); drawThemes(); drawBg(); drawColors(); paintPreview(); toast('Reset to defaults'); } catch (e) { err(e); } } }, 'Reset to default');
     const colors = h('div', {}); const drawColors = () => colors.replaceChildren(color('accent', 'Primary accent', th0()[3]), color('accent2', 'Secondary accent', th0()[3]), color('highlight', 'Highlight colour (links, rings)', th0()[4]), color('button_color', 'Button colour', th0()[3]), color('nav_color', 'Selected navigation colour', th0()[3]));
     main.append(h('div', { class: 'content' }, TC.pageHead('Appearance'), h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Live preview'), preview),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Theme'), grid), h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Custom colours'), h('p', { class: 'muted small' }, 'Pick your own accent colours. Text on buttons switches to dark or light automatically so it stays readable.'), colors),
@@ -147,6 +147,7 @@
       const bar = (label, v, max) => h('div', { class: 'meter' }, h('div', { class: 'row' }, h('span', { class: 'grow' }, label), h('b', {}, TC.fmt.num(v) + ' / ' + TC.fmt.num(max))), h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, Math.round((v / max) * 100))}%` })));
       const app = m.application;
       box.replaceChildren(TC.pageHead('Creator Studio'), h('div', { class: 'statgrid' }, stat('Posts', s.posts), stat('Followers', s.followers), stat('Likes', s.likes), stat('Comments', s.comments), stat('Reposts', s.reposts), stat('Story views', s.story_views)),
+        h('div', { class: 'card row', style: 'margin-top:14px' }, h('div', { class: 'grow' }, h('b', {}, 'Analytics'), h('div', { class: 'muted small' }, 'Followers, views, likes, top content and ad earnings.')), TC.link('/creator/analytics', { class: 'btn primary' }, 'Open')),
         h('div', { class: 'card row', style: 'margin-top:14px' }, h('div', { class: 'grow' }, h('b', {}, 'Copyright & revenue dashboard'), h('div', { class: 'muted small' }, 'See which content is cleared, flagged or pending, and what counts toward monetization.')), TC.link('/creator/dashboard', { class: 'btn primary' }, 'Open')),
         h('div', { class: 'card', id: 'monetization', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Monetization'),
           !m.enabled ? h('p', { class: 'muted' }, 'Monetization is paused platform-wide.') : [bar('Followers', m.followers, m.min_followers), bar('Likes', m.likes, m.min_likes),

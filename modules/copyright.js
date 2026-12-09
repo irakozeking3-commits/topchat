@@ -50,10 +50,20 @@ module.exports = (kit) => {
   kit.copyrightEligibleSql = ELIG_SQL;
 
   // ---- views (unique per viewer / post / day; never the author) ----
+  // A view is counted once per viewer, post and day, never for the author. Video posts count only after 5 seconds of watching
+  // (the client reports 'start', then 'count'; the server checks the time that passed between the two). Other posts count after 1.5 s.
   route('POST', '/api/posts/:id/view', (c) => {
-    const id = int(c.params.id, 'post'); if (!A.rateLimit('pv:' + c.user.id, 600, 3600e3)) return { ok: true };
+    const id = int(c.params.id, 'post'); if (!A.rateLimit('pv:' + c.user.id, 900, 3600e3)) return { ok: true };
     const p = kit.getVisiblePost(id, c.user.id); if (!p || p.author.id === c.user.id) return { ok: true };
-    db.prepare('INSERT OR IGNORE INTO post_views(post_id,viewer_id,day) VALUES (?,?,?)').run(id, c.user.id, new Date().toISOString().slice(0, 10)); return { ok: true };
+    const now = kit.now(); const isVideo = (p.items || []).some((x) => x.kind === 'video') || (p.media && p.media.kind === 'video');
+    if (c.body && c.body.phase === 'start') {
+      db.prepare('INSERT INTO post_view_starts(post_id,viewer_id,started_at) VALUES (?,?,?) ON CONFLICT(post_id,viewer_id) DO UPDATE SET started_at=excluded.started_at').run(id, c.user.id, now); return { ok: true };
+    }
+    const st = db.prepare('SELECT started_at FROM post_view_starts WHERE post_id=? AND viewer_id=?').get(id, c.user.id); const need = isVideo ? 5 : 1;
+    if (!st || now - st.started_at < need - 1) return { ok: true, counted: false }; // one second of slack for clock rounding
+    const r = db.prepare('INSERT OR IGNORE INTO post_views(post_id,viewer_id,day) VALUES (?,?,?)').run(id, c.user.id, new Date().toISOString().slice(0, 10));
+    if (r.changes) db.prepare('UPDATE posts SET view_count=view_count+1 WHERE id=?').run(id);
+    return { ok: true, counted: !!r.changes };
   });
 
   // ---- creator dashboard ----
@@ -127,10 +137,6 @@ module.exports = (kit) => {
     const excluded = db.prepare(`SELECT COUNT(*) n FROM post_views v JOIN posts p ON p.id=v.post_id JOIN content_copyright cc ON cc.post_id=p.id WHERE v.created_at > ? AND v.created_at <= ? AND cc.status NOT IN ${ELIG_SQL}`).get(from, to).n;
     const lines = rows.map((r) => ({ ...r, amount_rwf: Math.floor(r.views * rpm / 1000) })).filter((r) => r.amount_rwf > 0); return { rpm, lines, total_rwf: lines.reduce((a, r) => a + r.amount_rwf, 0), excluded_views: excluded }; };
   route('GET', '/api/tc/creator-revenue', { admin: true }, () => { const from = lastEnd(), to = kit.now(); return { period_start: from, period_end: to, ...calc(from, to), runs: db.prepare('SELECT * FROM creator_revenue_runs ORDER BY id DESC LIMIT 12').all() }; });
-  route('POST', '/api/tc/creator-revenue/run', { admin: true }, (c) => {
-    if (c.body.confirm !== true) throw bad('Confirmation required.'); const from = lastEnd(), to = kit.now(); const r = calc(from, to); if (!r.rpm) throw bad('Set creator_rpm_rwf in Settings first (RWF paid per 1,000 eligible views).'); if (!r.lines.length) throw bad('No eligible revenue in this period.');
-    db.exec('BEGIN'); try { const run = db.prepare('INSERT INTO creator_revenue_runs(period_start,period_end,rpm_rwf,total_rwf,creators,created_by) VALUES (?,?,?,?,?,?)').run(from, to, r.rpm, r.total_rwf, r.lines.length, c.admin.id);
-      for (const l of r.lines) kit.creditWallet(l.uid, 'adjustment', l.amount_rwf, `cr:${run.lastInsertRowid}:${l.uid}`, `Creator revenue: ${l.views} eligible views`); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
-    A.audit(c.admin.id, 'creator_revenue.run', `${r.lines.length} creators`, `RWF ${r.total_rwf}`, c.ip); for (const l of r.lines) notifySystem(l.uid, 'wallet', `RWF ${l.amount_rwf} of creator revenue was added to your wallet.`, '/wallet'); return { ok: true, total_rwf: r.total_rwf, creators: r.lines.length };
-  });
+  route('POST', '/api/tc/creator-revenue/run', { admin: true }, () => { throw new HttpError(410, 'Creator revenue is shared automatically from ad revenue. Manual runs were removed.'); });
+
 };

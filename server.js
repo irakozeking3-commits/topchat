@@ -1,6 +1,6 @@
 'use strict';
 require('./lib/supabase-env');
-// TopChat server — zero runtime dependencies (Node >= 22.13: node:sqlite, node:crypto, node:http).
+// Tokpat server — zero runtime dependencies (Node >= 22.13: node:sqlite, node:crypto, node:http).
 // Load the project .env before importing lib/db: the database driver is selected at require-time.
 // `npm start` already supplies --env-file-if-exists; this also makes direct `node server.js` safe.
 if (typeof process.loadEnvFile === 'function') {
@@ -24,7 +24,7 @@ const MAX_BODY = 64 * 1024;
 const now = () => Math.floor(Date.now() / 1000);
 const RESERVED = new Set(['admin', 'login', 'signup', 'home', 'explore', 'reels', 'messages', 'notifications', 'marketplace',
   'communities', 'c', 'profile', 'settings', 'terms', 'privacy', 'api', 'u', 'post', 'tc-control', 'support', 'help', 'topchat']);
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class HttpError extends Error { constructor(status, msg, extra) { super(msg); this.status = status; if (extra) this.extra = extra; } }
 const bad = (m) => new HttpError(400, m);
 const forbidden = (m = 'Forbidden') => new HttpError(403, m);
 const notFound = (m = 'Not found') => new HttpError(404, m);
@@ -71,7 +71,7 @@ function send(res, status, body, headers = {}) {
   res.end(body);
 }
 // Every user-shaped object in any response gets a `verified` flag (blue tick) from one place, so no screen can forget it.
-const withTick = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && Number.isInteger(v.id) && typeof v.username === 'string' && typeof v.full_name === 'string' && v.verified === undefined && kit.isVerified ? { ...v, verified: !!kit.isVerified(v.id) } : v);
+const withTick = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && Number.isInteger(v.id) && typeof v.username === 'string' && typeof v.full_name === 'string' && v.verified === undefined && v.user_id === undefined && v.actor_id === undefined && v.body === undefined && kit.isVerified ? { ...v, verified: !!kit.isVerified(v.id) } : v);
 function json(res, status, obj, headers = {}) {
   const body = Buffer.from(JSON.stringify(obj, withTick), 'utf8'); const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers };
   const ae = String((res.req && res.req.headers['accept-encoding']) || '');
@@ -101,7 +101,7 @@ function isBlockedEitherWay(a, b) {
 function follows(a, b) { return !!db.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(a, b); }
 
 const POST_SELECT = `SELECT p.id, p.body, p.image_url, p.media_kind, p.is_reel, p.post_bg, p.text_color, p.font_size, p.music_url, p.music_title, p.music_artist, p.post_items, p.created_at, p.edited_at, p.user_id, u.username, u.full_name, u.avatar_url, u.is_private,
-  (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) likes,
+  (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) likes, p.view_count,
   (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) comments,
   EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=@me) liked,
   EXISTS(SELECT 1 FROM saves s WHERE s.post_id=p.id AND s.user_id=@me) saved,
@@ -120,7 +120,7 @@ function shapePost(r) {
   items = items.map((x) => x.type === 'media' ? { type: 'media', url: x.url, kind: x.kind } : { type: 'text', text: x.text, bg: x.bg || null, text_color: x.text_color || null, font_size: x.font_size || null });
   return { id: r.id, body: r.body, items, media: r.image_url ? { url: r.image_url, kind: r.media_kind || 'image' } : null, is_reel: !!r.is_reel, post_bg: r.post_bg || null, text_color: r.text_color || null, font_size: r.font_size || null, music: r.music_url ? { url: r.music_url, title: r.music_title || 'Music', artist: r.music_artist || '' } : null, created_at: r.created_at, edited_at: r.edited_at,
     author: { id: r.user_id, username: r.username, full_name: r.full_name, avatar_url: r.avatar_url || null, is_following: !!r.author_following, is_me: !!r.author_is_me },
-    likes: r.likes, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
+    likes: r.likes, views: r.view_count || 0, comments: r.comments, liked: !!r.liked, saved: !!r.saved,
     reposts: r.reposts, reposted: !!r.reposted, can_repost: !!((r.image_url || items.some((x) => x.type === 'media')) && r.allow_repost && r.author_allow && !r.is_private), allow_repost: !!r.allow_repost };
 }
 function getVisiblePost(id, me) {
@@ -341,7 +341,7 @@ route('POST', '/api/me/deactivate', (c) => {
 });
 route('POST', '/api/me/delete', (c) => {
   const u = db.prepare('SELECT password_hash FROM users WHERE id=?').get(c.user.id);
-  if (!A.verifyPassword(String(c.body.password || ''), u.password_hash)) throw new HttpError(401, 'Password incorrect.');
+  if (!A.verifyPassword(String(c.body.password || ''), u.password_hash)) throw new HttpError(403, 'Password incorrect.');
   db.prepare('DELETE FROM users WHERE id=?').run(c.user.id); // cascades to all user-owned rows
   c.setCookie = A.cookie('tc_session', '', { maxAge: 0, secure: SECURE });
   return { ok: true };
@@ -379,7 +379,7 @@ route('POST', '/api/posts', (c) => {
       if (item.type === 'text') {
         const text = String(item.text || '').trim().slice(0, 2000); if (!text) throw bad('Text slides cannot be empty.');
         const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : null);
-        const bg = ['g1','g2','g3','g4','g5','g6'].includes(item.bg) || hex(item.bg) ? item.bg : 'g1';
+        const bg = ['g1','g2','g3','g4','g5','g6','g7','g8','g9','g10','g11','g12','g13','g14','g15','g16','g17','g18','g19','g20','g21','g22','g23','g24','g25','g26','g27','g28','g29','g30','g31','g32','g33','g34','g35','g36'].includes(item.bg) || hex(item.bg) ? item.bg : 'g1';
         items.push({ type: 'text', text, bg, text_color: hex(item.text_color) || '#ffffff', font_size: Math.max(16, Math.min(64, Math.round(Number(item.font_size) || 28))) });
       } else {
         const media = kit.readyMedia(int(item.media_id, 'media'), c.user.id, null);
@@ -394,7 +394,7 @@ route('POST', '/api/posts', (c) => {
   if (isReel && (!legacyMedia || legacyMedia.kind !== 'video' || (rawItems && items.length !== 1))) throw bad('Reels need one video.');
   const body = legacyMedia || rawItems ? String(c.body.body || '').trim().slice(0, 2000) : clip(c.body.body, 2000, 'Post');
   const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : null);
-  const bg = ['g1','g2','g3','g4','g5','g6'].includes(c.body.post_bg) || hex(c.body.post_bg) ? c.body.post_bg : null;
+  const bg = ['g1','g2','g3','g4','g5','g6','g7','g8','g9','g10','g11','g12','g13','g14','g15','g16','g17','g18','g19','g20','g21','g22','g23','g24','g25','g26','g27','g28','g29','g30','g31','g32','g33','g34','g35','g36'].includes(c.body.post_bg) || hex(c.body.post_bg) ? c.body.post_bg : null;
   const textColor = hex(c.body.text_color);
   const fontSize = Math.max(16, Math.min(64, Math.round(Number(c.body.font_size) || 28)));
   let musicUrl = null, musicTitle = null, musicArtist = null;
@@ -453,10 +453,10 @@ route('GET', '/api/saved', (c) => {
 });
 route('GET', '/api/posts/:id/comments', (c) => {
   const id = int(c.params.id); if (!getVisiblePost(id, c.user.id)) throw notFound('Post not found');
-  const rows = db.prepare(`SELECT c.id, c.body, c.parent_id, c.created_at, u.username, u.full_name FROM comments c JOIN users u ON u.id=c.user_id
+  const rows = db.prepare(`SELECT c.id, c.body, c.parent_id, c.created_at, c.user_id, u.username, u.full_name FROM comments c JOIN users u ON u.id=c.user_id
     WHERE c.post_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?))
     ORDER BY c.id ASC LIMIT 200`).all(id, c.user.id, c.user.id);
-  return { comments: rows };
+  return { comments: rows.map((r) => ({ ...r, verified: !!kit.isVerified(r.user_id) })) };
 });
 route('POST', '/api/posts/:id/comments', (c) => {
   const id = int(c.params.id); const p = getVisiblePost(id, c.user.id); if (!p) throw notFound('Post not found');
@@ -467,7 +467,7 @@ route('POST', '/api/posts/:id/comments', (c) => {
   if (c.body.parent_id) { parent = int(c.body.parent_id, 'parent'); if (!db.prepare('SELECT 1 FROM comments WHERE id=? AND post_id=?').get(parent, id)) throw bad('Invalid parent comment.'); }
   const r = db.prepare('INSERT INTO comments(post_id,user_id,parent_id,body) VALUES (?,?,?,?)').run(id, c.user.id, parent, body);
   notify(p.author.id, c.user.id, parent ? 'reply' : 'comment', id);
-  return { comment: { id: Number(r.lastInsertRowid), body, parent_id: parent, created_at: now(), username: c.user.username, full_name: c.user.full_name } };
+  return { comment: { id: Number(r.lastInsertRowid), body, parent_id: parent, created_at: now(), user_id: c.user.id, username: c.user.username, full_name: c.user.full_name, verified: !!kit.isVerified(c.user.id) } };
 });
 
 // --- users, follows, blocks ---
@@ -554,7 +554,7 @@ route('GET', '/api/explore', (c) => {
 route('GET', '/api/notifications', (c) => {
   const rows = db.prepare(`SELECT n.id, n.type, n.post_id, n.message, n.url, n.read, n.created_at, n.actor_id, u.username, u.full_name, u.avatar_url FROM notifications n
     LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 50`).all(c.user.id);
-  return { notifications: rows.map((r) => ({ ...r, read: !!r.read, ...(r.type === 'follow' && r.actor_id ? { is_following: follows(c.user.id, r.actor_id), follows_me: follows(r.actor_id, c.user.id) } : {}) })), unread: db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(c.user.id).n };
+  return { notifications: rows.map((r) => ({ ...r, verified: r.actor_id ? !!kit.isVerified(r.actor_id) : false, read: !!r.read, ...(r.type === 'follow' && r.actor_id ? { is_following: follows(c.user.id, r.actor_id), follows_me: follows(r.actor_id, c.user.id) } : {}) })), unread: db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(c.user.id).n };
 });
 route('POST', '/api/notifications/read', (c) => {
   if (Array.isArray(c.body.ids) && c.body.ids.length) {
@@ -584,7 +584,7 @@ route('POST', '/api/tc/mfa/enroll', { admin: 'pending', pwchange: true }, (c) =>
   const u = c.admin; if (u.totp_enabled) throw forbidden('MFA already enrolled.');
   const secret = A.newTotpSecret();
   db.prepare('UPDATE users SET totp_secret=? WHERE id=?').run(secret, u.id);
-  const uri = `otpauth://totp/TopChat:${encodeURIComponent(u.email)}?secret=${secret}&issuer=TopChat`;
+  const uri = `otpauth://totp/Tokpat:${encodeURIComponent(u.email)}?secret=${secret}&issuer=Tokpat`;
   return { secret, otpauth_uri: uri };
 });
 route('POST', '/api/tc/mfa/verify', { admin: 'pending' }, (c) => {
@@ -705,7 +705,7 @@ function sendMessageToUser(from, toId, body, attachment) {
 kit.features = {}; kit.integrations = {};
 Object.assign(kit, { RESERVED_HAS: (n) => RESERVED.has(String(n).toLowerCase()), streams, SEC_HEADERS, route, db, A, HttpError, bad, forbidden, notFound, clip, int, now, notify, notifySystem, push, isOnline, getVisiblePost, shapePost, follows, isBlockedEitherWay, findUser,
   publicUser, setting, settingNum, sendMessageToUser, POST_SELECT, VISIBLE, SECURE, ipOf, getPrefs, readyMedia: null, deleteMedia: () => {}, productCard: () => { throw bad('Marketplace is unavailable.'); }, payables: {} });
-for (const m of ['storage', 'stories', 'ai', 'payments', 'payments2', 'market', 'ads', 'wallet', 'accounts', 'adminsetup', 'messaging', 'social2', 'appearance','communities','adminx','public','identity','verified','copyright','calls','extras','follows','i18n']) require('./modules/' + m)(kit);
+for (const m of ['storage', 'stories', 'ai', 'payments', 'payments2', 'market', 'escrow', 'ads', 'wallet', 'finance', 'payouts', 'accounts', 'adminsetup', 'messaging', 'social2', 'appearance','communities','adminx','public','identity','verified','copyright','analytics','calls','extras','follows','i18n']) require('./modules/' + m)(kit);
 
 // ---------- bootstrap owner account (no default credentials, ever) ----------
 function bootstrapAdmin() {
@@ -798,15 +798,16 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET') c.body = await readBody(req);
       c.user = A.getSession(cookies.tc_session, 'user');
       if (c.user && c.user.role === 'admin') c.user = null;
+      if (c.user && c.user.renewTtl) c.setCookie = A.cookie('tc_session', cookies.tc_session, { maxAge: c.user.renewTtl, secure: SECURE });
       if (r.admin) {
         const s = A.getSession(cookies.tc_admin, 'admin');
-        if (!s || s.role !== 'admin' || (r.admin !== 'pending' && !s.mfa_ok)) throw new HttpError(401, 'Administrator authentication required.');
+        if (!s || s.role !== 'admin' || (r.admin !== 'pending' && !s.mfa_ok)) throw new HttpError(401, 'Administrator authentication required.', { code: 'session' });
         if (s.must_change_password && s.mfa_ok && !r.pwchange) throw new HttpError(403, 'You must change your temporary password first.');
-        c.admin = s;
-      } else if (r.auth !== false && !c.user) throw new HttpError(401, 'Please log in.');
+        c.admin = s; if (s.renewTtl) c.setCookie = A.cookie('tc_admin', cookies.tc_admin, { maxAge: s.renewTtl, secure: SECURE });
+      } else if (r.auth !== false && !c.user) throw new HttpError(401, 'Please log in.', { code: 'session' });
       if (!r.admin && r.auth !== false) {
         const maint = db.prepare("SELECT value FROM platform_settings WHERE key='maintenance_mode'").get().value === '1';
-        if (maint && req.method !== 'GET') throw new HttpError(503, 'TopChat is in maintenance mode.');
+        if (maint && req.method !== 'GET') throw new HttpError(503, 'Tokpat is in maintenance mode.');
       }
       const out = await r.handler(c);
       if (out === null) return; // streaming
@@ -835,14 +836,14 @@ const server = http.createServer(async (req, res) => {
     return serveShell(res, 404, req, pathname);
   } catch (e) {
     if (res.headersSent) return res.end();
-    if (e instanceof HttpError) return json(res, e.status, e.suggestions ? { error: e.message, suggestions: e.suggestions } : { error: e.message });
+    if (e instanceof HttpError) return json(res, e.status, { error: e.message, ...(e.suggestions ? { suggestions: e.suggestions } : {}), ...(e.extra || {}) });
     console.error('[topchat] unhandled', e);
     json(res, 500, { error: 'Something went wrong on our side.' });
   }
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`TopChat listening on http://localhost:${PORT}`));
+  server.listen(PORT, () => console.log(`Tokpat listening on http://localhost:${PORT}`));
   let closing = false;
   const stop = (sig) => { if (closing) return; closing = true; console.log(`[topchat] ${sig} received, shutting down`); server.close(() => { try { db.close(); } catch {} process.exit(0); }); setTimeout(() => process.exit(0), 8000).unref(); };
   process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));

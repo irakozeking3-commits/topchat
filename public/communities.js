@@ -49,7 +49,7 @@
     const perm = h('select', { class: 'input', 'aria-label': 'Who can post' }, h('option', { value: 'members' }, 'All members'), h('option', { value: 'mods' }, 'Only moderators')); const appr = h('input', { type: 'checkbox', 'aria-label': 'Approve posts' });
     const pick = (key, label) => { const out = h('span', { class: 'muted small' }, cfg.uploads ? 'No image chosen' : 'Needs photo storage (not connected yet)'); return h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm', onclick: async () => { if (!cfg.uploads) return toast('Image uploads need Supabase storage, which is not configured on this server yet. You can add images later.'); const file = await TC.pickFile('image/jpeg,image/png,image/webp'); if (!file) return; try { out.textContent = 'Uploading…'; file._maxDim = 1600; const up = await TC.upload(file, 'image'); media[key] = up.media_id; out.textContent = file.name; } catch (e) { out.textContent = e.message; } } }, label), out); };
     const form = h('form', { class: 'card cm-form', onsubmit: async (e) => { e.preventDefault(); msg.textContent = ''; try { const r = await api.post('/api/communities', { name: name.value, slug: slug.value, description: desc.value, rules: rules.value, category: cat.value, location: loc.value, tags: tags.value, privacy: f.privacy, post_perm: perm.value, require_approval: appr.checked, avatar_media_id: media.avatar, cover_media_id: media.cover }); TC.nav('/c/' + r.community.slug); } catch (x) { msg.textContent = x.message; } } },
-      fld('Community name', name), fld('Community URL', slug, 'topchat.app/c/…  Letters, numbers, dashes. Cannot be changed later.'), fld('Description', desc), fld('Category', cat), fld('Location (optional)', loc), fld('Tags (comma separated)', tags),
+      fld('Community name', name), fld('Community URL', slug, 'tokpat.app/c/…  Letters, numbers, dashes. Cannot be changed later.'), fld('Description', desc), fld('Category', cat), fld('Location (optional)', loc), fld('Tags (comma separated)', tags),
       h('div', { class: 'field' }, h('span', {}, 'Profile image'), pick('avatar', 'Choose profile image')), h('div', { class: 'field' }, h('span', {}, 'Cover image'), pick('cover', 'Choose cover image')), fld('Rules and guidelines', rules),
       h('div', { class: 'field' }, h('span', {}, 'Privacy'), priv), fld('Who can post', perm), h('label', { class: 'switchrow' }, h('div', {}, h('b', {}, 'Approve posts first'), h('div', { class: 'muted small' }, 'Posts from members wait for a moderator.')), appr), msg, h('button', { class: 'btn primary', type: 'submit' }, 'Create community'));
     main.append(h('div', { class: 'content' }, TC.pageHead('Create community'), form));
@@ -100,7 +100,7 @@
   page(/^\/c\/([a-z0-9_-]+)$/, { auth: true, title: 'Community' }, async (main, [slug]) => {
      const box = h('div', { class: 'content wide' }, TC.skeleton(3)); main.append(box);
     let c; try { c = (await api.get('/api/communities/' + slug)).community; } catch (e) { box.replaceChildren(TC.empty('Community not found', e.message), TC.link('/communities', { class: 'btn' }, 'Browse communities')); return; }
-    document.title = c.name + ' · TopChat';
+    document.title = c.name + ' · Tokpat';
     let tab = new URLSearchParams(location.search).get('tab') || 'feed'; const body = h('div', {}); let query = '', kind = '';
     const reload = async () => { c = (await api.get('/api/communities/' + slug)).community; draw(); };
     const joinBtn = () => { const s = c.me && c.me.status;
@@ -179,7 +179,7 @@
   const { h, toast } = TC;
   TC.addPage(/^\/pay-return$/, { auth: true, title: 'Payment' }, async (main) => {
     const id = new URLSearchParams(location.search).get('p'); const cancelled = new URLSearchParams(location.search).get('cancelled'); const box = h('div', { class: 'content' }, h('div', { class: 'card center', style: 'padding:28px' }, h('div', { class: 'spin' }), h('h3', {}, 'Checking your payment…'))); main.append(box);
-    const show = (t, p, ok) => box.replaceChildren(h('div', { class: 'card center', style: 'padding:28px' }, h('h2', {}, t), h('p', { class: 'muted' }, p), h('div', { class: 'row', style: 'justify-content:center;gap:8px' }, TC.link('/', { class: 'btn primary' }, 'Back to TopChat'), ok ? null : h('button', { class: 'btn', onclick: () => history.back() }, 'Go back'))));
+    const show = (t, p, ok) => box.replaceChildren(h('div', { class: 'card center', style: 'padding:28px' }, h('h2', {}, t), h('p', { class: 'muted' }, p), h('div', { class: 'row', style: 'justify-content:center;gap:8px' }, TC.link('/', { class: 'btn primary' }, 'Back to Tokpat'), ok ? null : h('button', { class: 'btn', onclick: () => history.back() }, 'Go back'))));
     if (!id) return show('Nothing to check', 'No payment was specified.');
     if (cancelled) return show('Payment cancelled', 'You cancelled the payment. Nothing was charged.');
     let n = 0; const tick = async () => { try { const r = await TC.api.get('/api/payments/' + encodeURIComponent(id)); if (r.payment.status === 'success') return show('Payment confirmed ✓', 'Thank you. Your order or ad has been updated. You can close this tab.', true); if (r.payment.status !== 'pending') return show('Payment not completed', r.payment.failure_reason || 'The payment did not go through.'); } catch (e) { return show('Could not check', e.message); }

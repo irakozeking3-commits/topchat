@@ -25,7 +25,7 @@ function ask(q, hidden) {
   }
   if (admins[0].email === admins[1].email || admins[0].username === admins[1].username) throw new Error('The two admins must have different emails and usernames.');
   const row = (a) => `(${lit(a.email)}, ${lit(a.username)}, ${lit(a.name)}, ${lit(a.hash)})`;
-  const sql = `-- TopChat: two administrator accounts, created directly in Supabase. Run once in Supabase -> SQL Editor. Safe to re-run (it resets these two admins).
+  const sql = `-- Tokpat: two administrator accounts, created directly in Supabase. Run once in Supabase -> SQL Editor. Safe to re-run (it resets these two admins).
 -- Sign in at /tc-control with the email + password. The first sign-in asks each admin to scan an authenticator (TOTP) QR code.
 DO $$
 DECLARE

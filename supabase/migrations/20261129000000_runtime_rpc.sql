@@ -1,4 +1,4 @@
--- TopChat runtime access over the Supabase REST API (PostgREST RPC).
+-- Tokpat runtime access over the Supabase REST API (PostgREST RPC).
 -- The server holds ONLY the project URL + the secret key; it calls these functions with the secret key. They run SQL on its behalf.
 -- SECURITY: they execute arbitrary SQL, so they must be callable by the service role ONLY. The REVOKEs below are essential;
 -- the server also refuses to start if the publishable (anon) key can still call them.

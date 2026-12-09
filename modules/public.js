@@ -9,7 +9,7 @@ const { PAGES, CO_FOUNDERS } = require('../lib/legal');
 module.exports = (kit) => {
   const { route, db, A, bad, HttpError } = kit;
 
-  // Both co-founders are the designated TopChat administrators.
+  // Both co-founders are the designated Tokpat administrators.
   const ADMINS = CO_FOUNDERS.map(person => ({
     ...person,
     is_admin: true
@@ -92,7 +92,7 @@ module.exports = (kit) => {
           CO_FOUNDERS.map(person =>
             kit.sendMail(
               person.email,
-              '[TopChat contact] ' + subject,
+              '[Tokpat contact] ' + subject,
               body
             )
           )

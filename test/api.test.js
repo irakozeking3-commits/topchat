@@ -150,7 +150,7 @@ test('TOTP matches RFC 6238 test vector', () => {
 
 test('account deletion removes user data and requires password', async () => {
   const a = await signup('tess'); await a.post('/api/posts', { body: 'bye' });
-  assert.equal((await a.post('/api/me/delete', { password: 'nope' })).status, 401);
+  assert.equal((await a.post('/api/me/delete', { password: 'nope' })).status, 403);
   assert.equal((await a.post('/api/me/delete', { password: 'password123' })).status, 200);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE username='tess'").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM posts p LEFT JOIN users u ON u.id=p.user_id WHERE u.id IS NULL").get().n, 0);

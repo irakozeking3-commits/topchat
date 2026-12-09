@@ -14,7 +14,7 @@
       const s = ss.state; meta = ss;
       if (s === 'none') return loginView(); if (s === 'enroll') return enrollView(); if (s === 'mfa') return mfaView(); if (ss.must_change_password) return forcedChangeView(); return dashboard();
     }
-    function shellCard(title, ...kids) { box.className = 'authwrap'; box.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'brand', style: 'padding:0 0 12px' }, logo(30), 'TopChat Control'), h('h2', { style: 'margin:0 0 14px;font-size:18px' }, title), ...kids)); }
+    function shellCard(title, ...kids) { box.className = 'authwrap'; box.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'brand', style: 'padding:0 0 12px' }, logo(30), 'Tokpat Control'), h('h2', { style: 'margin:0 0 14px;font-size:18px' }, title), ...kids)); }
     function form(fields, label, fn) {
       const e = h('div', { class: 'err', role: 'alert' }); const f = h('form', { onsubmit: async (ev) => { ev.preventDefault(); e.textContent = ''; try { await fn(new FormData(f)); } catch (x) { e.textContent = x.message; } } },
         ...fields.map(([l, n, t, extra]) => h('div', { class: 'field' }, h('label', {}, l), h('input', { class: 'input', name: n, type: t, required: true, ...extra }))), e, h('button', { class: 'btn primary', style: 'width:100%' }, label));
@@ -62,7 +62,7 @@
       box.className = ''; let tab = 'overview';
       const body = h('div', {});
       const groups = [['Overview', [['overview', 'Dashboard']]], ['Users & Safety', [['users', 'Users'], ['reports', 'Reports']]], ['Social Platform', [['content', 'Content moderation'], ['communities', 'Communities']]], ['Copyright & Creators', [['copyright', 'Copyright queue'], ['disputes', 'Disputes'], ['revenue', 'Creator revenue']]], ['Support', [['contact', 'Contact messages']]], ['Marketplace', [['market', 'Shops, products & categories']]],
-        ['Financial', [['payments', 'Payments'], ['monetization', 'Monetization & withdrawals']]], ['Advertising', [['ads', 'Ad campaigns']]], ['Platform Management', [['integrations', 'Integrations'], ['settings', 'Settings'], ['accounts', 'Passwords'], ['admins', 'Admins & security'], ['audit', 'Audit log']]]];
+        ['Financial', [['finance', 'Finance & my wallet'], ['payments', 'Payments'], ['monetization', 'Monetization & payouts']]], ['Advertising', [['ads', 'Ad campaigns']]], ['Platform Management', [['integrations', 'Integrations'], ['settings', 'Settings'], ['accounts', 'Passwords'], ['admins', 'Admins & security'], ['audit', 'Audit log']]]];
       const nav = h('nav', { class: 'adm-nav', 'aria-label': 'Admin sections' });
       const title = h('h2', { class: 'adm-title' });
       const draw = () => {
@@ -118,12 +118,7 @@
           body.replaceChildren(out); await load();
         },
         async revenue() {
-          const out = h('div'); const load = async () => { const r = await T.get('/api/tc/creator-revenue');
-            const run = h('button', { class: 'btn', disabled: !r.lines.length || !r.rpm, onclick: async () => { if (!confirm('Credit these amounts to creator wallets now? This cannot be undone.')) return; try { await T.post('/api/tc/creator-revenue/run', { confirm: true }); toast('Revenue credited'); load(); } catch (e) { toast(e.message); } } }, 'Run payout (credit wallets)');
-            out.replaceChildren(h('p', { class: 'muted' }, r.rpm ? `Rate: ${r.rpm} RWF per 1,000 eligible views. Views on flagged/unreviewed content (${r.excluded_views || 0}) are excluded.` : 'Rate not set — set creator_rpm_rwf in Settings.'),
-              r.lines.length ? tbl(['Creator', 'Eligible views', 'Amount (RWF)'], r.lines.map((l) => h('tr', {}, h('td', {}, '@' + (l.username || l.user_id)), h('td', {}, l.views), h('td', {}, l.amount_rwf)))) : h('p', { class: 'muted' }, 'No eligible revenue in this period.'), run,
-              h('h3', {}, 'Past runs'), (r.runs || []).length ? tbl(['Run', 'Creators', 'Total RWF'], r.runs.map((x) => h('tr', {}, h('td', {}, new Date(x.created_at * 1000).toLocaleString()), h('td', {}, x.creators ?? ''), h('td', {}, x.total_rwf ?? '')))) : h('p', { class: 'muted' }, 'None yet.')); };
-          body.replaceChildren(out); await load();
+          body.replaceChildren(h('div', { class: 'card' }, h('p', {}, 'Creator revenue is now shared automatically from ad revenue (see Finance & my wallet). The old manual rate-based run was removed so that creators can never be credited money the platform has not received.')));
         },
         async contact() {
           const r = (await T.get('/api/tc/contact-messages')).messages;
@@ -167,6 +162,26 @@
             : (() => { const i = h('input', { class: 'input', value: s[k], style: 'max-width:340px' }); return h('div', { class: 'row', style: 'margin:6px 0;flex-wrap:wrap' }, h('span', { style: 'min-width:260px' }, k), i, h('button', { class: 'btn sm', onclick: () => save(k, i.value) }, 'Save')); })());
           body.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'muted small', style: 'margin-top:0' }, 'Platform settings. Examples: usd_to_rwf (exchange rate for ads), ad_rate_*_per_1000_usd (ad prices), monetization_min_followers / monetization_min_likes, min_withdrawal_rwf, ai_daily_limit, prohibited_terms (comma separated). Secrets are never shown here — they live only in the server .env file.'), ...rows));
         },
+        async finance() {
+          const [f, w, po] = await Promise.all([T.get('/api/tc/finance'), T.get('/api/tc/owner/wallet'), T.get('/api/tc/payouts')]); const R = (v) => 'RWF ' + TC.fmt.num(v); const c = f.creators; const field = (l, node) => h('div', { class: 'field' }, h('label', {}, l), node);
+          const stat = (l, v, sub) => h('div', { class: 'card', style: 'flex:1;min-width:190px' }, h('div', { class: 'muted small' }, l), h('div', { style: 'font-size:22px;font-weight:700' }, v), sub ? h('div', { class: 'muted small' }, sub) : null);
+          const amt = h('input', { class: 'input', type: 'number', placeholder: 'Amount (RWF)' }); const pw = h('input', { class: 'input', type: 'password', placeholder: 'Your admin password', autocomplete: 'current-password' }); const code = h('input', { class: 'input', inputmode: 'numeric', placeholder: 'Authenticator code', maxlength: 8 }); const err = h('div', { class: 'err' }); const pf = TC.payoutForm(w.methods);
+          body.replaceChildren(
+            h('h3', {}, 'Creators’ earnings (valid ad revenue)'),
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:10px' }, stat(`Creators’ pool (${c.share_percent}% of ad revenue)`, R(c.pool_total_rwf), 'all time'), stat('Waiting to be shared', R(c.in_pool_now_rwf), 'shared by valid views once a day closes'), stat('Credited to creator wallets', R(c.credited_to_wallets_rwf), c.within_pool ? 'never above the pool ✓' : 'CHECK: above the pool'), stat('Withdrawn by creators', R(c.withdrawn_rwf), R(c.in_flight_rwf) + ' on the way'), stat('Monetized creators', TC.fmt.num(c.monetized_creators))),
+            h('p', { class: 'muted small' }, `Money paid by advertisers: each valid view releases its price. ${c.share_percent}% goes to the creators’ pool, shared by valid views among all creators; only monetized creators receive their part, the rest goes to the owners. The rest of the ad money, verified-badge payments and fees go to the two owners in equal parts. Settlement runs automatically (day closes + ${f.hold_hours} h).`),
+            h('button', { class: 'btn sm', onclick: async (ev) => { ev.target.disabled = true; try { await T.post('/api/tc/finance/settle', {}); toast('Settlement checked'); draw(); } catch (e) { toast(e.message); ev.target.disabled = false; } } }, 'Run settlement now'),
+            h('h3', {}, 'Integrity checks ' + (f.audit.ok ? '✓ all passed' : '✗ attention needed')),
+            tbl(['Check', 'Result', 'Detail'], f.audit.checks.map((k) => h('tr', {}, h('td', {}, k.name), h('td', {}, k.ok ? '✓' : '✗'), h('td', {}, k.detail)))),
+            h('h3', {}, 'Top creators by ad earnings'), tbl(['Creator', 'Earned', 'Valid views'], f.top.map((x) => h('tr', {}, h('td', {}, '@' + x.username), h('td', {}, R(x.earned_rwf)), h('td', {}, TC.fmt.num(x.valid_views))))),
+            h('h3', {}, 'Recent days'), tbl(['Day', 'Ad revenue released', 'Added to pool', 'Valid views', 'Monetized views'], f.days.map((d) => h('tr', {}, h('td', {}, d.day), h('td', {}, R(d.ad_revenue_rwf)), h('td', {}, R(d.creators_pool_added_rwf)), h('td', {}, TC.fmt.num(d.views)), h('td', {}, TC.fmt.num(d.monetized_views))))),
+            h('h3', {}, 'Creator payouts (automatic, read only)'), tbl(['#', 'Creator', 'Amount', 'To', 'Status'], po.creator_payouts.slice(0, 30).map((p) => h('tr', {}, h('td', {}, p.id), h('td', {}, '@' + p.username), h('td', {}, R(p.amount_rwf)), h('td', {}, p.label), h('td', {}, p.status + (p.failure_reason ? ' — ' + p.failure_reason : ''))))),
+            h('hr', {}), h('h3', {}, 'My owner wallet (private: only you can see and withdraw it)'),
+            w.is_owner ? h('div', {}, h('div', { class: 'biz-bal' }, R(w.balance_rwf)), h('p', { class: 'muted small' }, 'Exact balance: RWF ' + w.balance_exact + '. Your equal share of the owners’ part of ad revenue, verified payments and fees.'),
+              pf.usable ? h('div', { class: 'card' }, pf.node, field('Amount', amt), field('Admin password', pw), field('Authenticator code', code), err, h('button', { class: 'btn primary', onclick: async (ev) => { err.textContent = ''; ev.target.disabled = true; try { await T.post('/api/tc/owner/withdraw', { amount_rwf: Number(amt.value), password: pw.value, code: code.value, ...pf.get() }); toast('Withdrawal started'); draw(); } catch (e) { err.textContent = e.message; ev.target.disabled = false; } } }, 'Withdraw to my account')) : pf.node,
+              h('h4', {}, 'My withdrawals'), tbl(['Date', 'Amount', 'To', 'Status'], w.payouts.map((p) => h('tr', {}, h('td', {}, dt(p.created_at)), h('td', {}, R(p.amount_rwf)), h('td', {}, p.label), h('td', {}, p.status + (p.failure_reason ? ' — ' + p.failure_reason : ''))))),
+              h('h4', {}, 'My wallet history'), tbl(['Date', 'What', 'RWF'], w.history.map((x) => h('tr', {}, h('td', {}, dt(x.at)), h('td', {}, x.kind.replace(/_/g, ' ') + (x.note ? ' — ' + x.note : '')), h('td', {}, String(x.rwf)))))) : h('p', { class: 'notice' }, 'This administrator account does not hold an owner wallet.'));
+        },
         async monetization() {
           const r = await T.get('/api/tc/monetization'); const ask = (title, label, fn, req = true) => { const ta = h('input', { class: 'input', placeholder: label }); const e = h('div', { class: 'err' }); const m = TC.modal(title, h('div', {}, ta, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { if (req && !ta.value.trim()) { e.textContent = label + ' is required.'; return; } try { await fn(ta.value.trim()); m.close(); draw(); } catch (x) { e.textContent = x.message; } } }, 'Confirm'))); };
           const decide = (uid, action, note) => T.post('/api/tc/monetization/' + uid, { action, note });
@@ -174,8 +189,7 @@
             h('td', { style: 'white-space:nowrap' }, a.status === 'pending' ? [h('button', { class: 'btn sm primary', onclick: async () => { try { await decide(a.user_id, 'approve'); draw(); } catch (e) { toast(e.message); } } }, 'Approve'), h('button', { class: 'btn sm danger', onclick: () => ask('Reject application', 'Reason', (v) => decide(a.user_id, 'reject', v)) }, 'Reject')]
               : a.status === 'approved' ? h('button', { class: 'btn sm danger', onclick: () => ask('Stop monetization', 'Reason (shown to the user)', (v) => decide(a.user_id, 'suspend', v)) }, 'Stop')
               : a.status === 'suspended' ? h('button', { class: 'btn sm', onclick: async () => { try { await decide(a.user_id, 'restore'); draw(); } catch (e) { toast(e.message); } } }, 'Restore') : null)))),
-            h('h3', {}, 'Withdrawals (you pay these manually from your MoMo/Airtel, then mark paid)'), tbl(['#', 'User', 'Amount', 'To', 'Status', 'Actions'], r.withdrawals.map((w) => h('tr', {}, h('td', {}, w.id), h('td', {}, '@' + w.username), h('td', {}, 'RWF ' + TC.fmt.num(w.amount_rwf)), h('td', {}, w.provider.toUpperCase() + ' ' + w.msisdn), h('td', {}, w.status + (w.reference ? ' · ' + w.reference : '') + (w.note ? ' — ' + w.note : '')),
-              h('td', {}, w.status === 'pending' ? [h('button', { class: 'btn sm primary', onclick: () => ask('Mark as paid', 'Transaction reference', (v) => T.post('/api/tc/withdrawals/' + w.id, { action: 'paid', reference: v })) }, 'Mark paid'), h('button', { class: 'btn sm danger', onclick: () => ask('Reject withdrawal', 'Reason', (v) => T.post('/api/tc/withdrawals/' + w.id, { action: 'reject', note: v })) }, 'Reject')] : null)))));
+            h('p', { class: 'muted small' }, 'Withdrawals are paid automatically from the platform account. See Finance & my wallet for the payout monitor.'));
         },
         async ads() {
           const r = await T.get('/api/tc/ads'); const ask = (title, label, fn) => { const ta = h('input', { class: 'input', placeholder: label }); const e = h('div', { class: 'err' }); const m = TC.modal(title, h('div', {}, ta, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await fn(ta.value.trim()); m.close(); draw(); } catch (x) { e.textContent = x.message; } } }, 'Confirm'))); };
@@ -238,7 +252,7 @@
             h('h3', {}, 'Change my admin password'), h('div', { class: 'card', style: 'max-width:420px' }, h('div', { class: 'field' }, cur), h('div', { class: 'field' }, nw), h('div', { class: 'field' }, code), pe, h('button', { class: 'btn primary', onclick: async () => { pe.textContent = ''; try { await T.post('/api/tc/password', { current: cur.value, next: nw.value, code: code.value }); toast('Admin password changed. Other sessions were signed out.'); cur.value = nw.value = code.value = ''; } catch (e) { pe.textContent = e.message; } } }, 'Change password')));
         },
       };
-      const top = h('div', { class: 'row', style: 'margin-bottom:14px' }, logo(30), h('b', { class: 'grow' }, 'TopChat Control'), TC.link('/home', { class: 'btn sm' }, 'Exit'),
+      const top = h('div', { class: 'row', style: 'margin-bottom:14px' }, logo(30), h('b', { class: 'grow' }, 'Tokpat Control'), TC.link('/home', { class: 'btn sm' }, 'Exit'),
         h('button', { class: 'btn sm', onclick: async () => { await T.post('/api/tc/logout'); show(); } }, 'Sign out'));
       box.replaceChildren(h('div', { class: 'content wide adm', style: 'width:100%' }, top, h('div', { class: 'adm-wrap' }, nav, h('div', { class: 'adm-main' }, title, body)))); draw();
     }

@@ -4,7 +4,7 @@ process.env.DATABASE_FILE = ':memory:'; process.env.SIGNUP_LIMIT_PER_HOUR = '100
 process.env.TOPCHAT_ADMIN_EMAIL = 'owner@example.test'; process.env.TOPCHAT_ADMIN_PASSWORD = 'Str0ng!Passphrase#42';
 const test = require('node:test'); const assert = require('node:assert/strict'); const http = require('node:http');
 const D = { country: 'RW', gender: 'female', birth_year: 1995, birth_month: 6 };
-const stub = { files: new Set(), mtn: {}, air: {}, mtnReq: {}, gemini: [], mail: [] };
+const stub = { files: new Set(), mtn: {}, air: {}, mtnReq: {}, gemini: [], mail: [], disb: {}, disbStatus: 'PENDING' };
 const provider = http.createServer((req, res) => {
   const chunks = []; req.on('data', (d) => chunks.push(d)); req.on('end', () => {
     const body = Buffer.concat(chunks).toString(); const u = new URL(req.url, 'http://x'); const p = u.pathname; const j = (o, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -15,6 +15,9 @@ const provider = http.createServer((req, res) => {
     if (p === '/collection/token/') return j({ access_token: 'mtn-tok', expires_in: 3600 });
     if (p === '/collection/v1_0/requesttopay') { const o = JSON.parse(body); stub.mtnReq[req.headers['x-reference-id']] = o; res.writeHead(202); return res.end(); }
     if (p.startsWith('/collection/v1_0/requesttopay/')) { const id = p.split('/').pop(); const o = stub.mtnReq[id] || {}; return j({ status: stub.mtn[id] || 'PENDING', amount: stub.mtn[id + ':amount'] || o.amount, currency: o.currency }); }
+    if (p === '/disbursement/token/') return j({ access_token: 'disb-tok', expires_in: 3600 });
+    if (p === '/disbursement/v1_0/transfer') { stub.disb[req.headers['x-reference-id']] = JSON.parse(body); res.writeHead(202); return res.end(); }
+    if (p.startsWith('/disbursement/v1_0/transfer/')) return j({ status: stub.disbStatus });
     if (p === '/auth/oauth2/token') return j({ access_token: 'air-tok', expires_in: 3600 });
     if (p === '/merchant/v2/payments/') return j({ status: { success: true, code: '200' } });
     if (p.startsWith('/standard/v1/payments/')) return j({ data: { transaction: { status: stub.air[p.split('/').pop()] || 'TIP' } } });
@@ -30,7 +33,7 @@ test.before(async () => {
   if (process.env.SUPABASE_URL && process.env.SUPABASE_SECRET_KEY) { process.env.SUPABASE_DB_URL = process.env.SUPABASE_URL; process.env.SUPABASE_DB_KEY = process.env.SUPABASE_SECRET_KEY; } else process.env.TOPCHAT_DB = 'sqlite';
   delete process.env.SUPABASE_SECRET_KEY;
   Object.assign(process.env, { SUPABASE_URL: pb, SUPABASE_SERVICE_ROLE_KEY: 'svc', SUPABASE_BUCKET: 'tb', GROQ_API_KEY: 'fake-groq', GROQ_MODEL: 'test-model', GROQ_BASE_URL: pb,
-    MTN_SUBSCRIPTION_KEY: 's', MTN_API_USER: 'u', MTN_API_KEY: 'k', MTN_BASE_URL: pb, MTN_TARGET_ENV: 'sandbox', MTN_CURRENCY: 'RWF',
+    PAYMENT_LIMIT_PER_HOUR: '500', MTN_DISB_SUBSCRIPTION_KEY: 's', MTN_DISB_API_USER: 'u', MTN_DISB_API_KEY: 'k', MTN_DISB_BASE_URL: pb, MTN_SUBSCRIPTION_KEY: 's', MTN_API_USER: 'u', MTN_API_KEY: 'k', MTN_BASE_URL: pb, MTN_TARGET_ENV: 'sandbox', MTN_CURRENCY: 'RWF',
     AIRTEL_CLIENT_ID: 'c', AIRTEL_CLIENT_SECRET: 's', AIRTEL_BASE_URL: pb, AIRTEL_COUNTRY: 'RW', AIRTEL_CURRENCY: 'RWF', RESEND_API_KEY: 'r', EMAIL_FROM: 'a@b.co', EMAIL_API_BASE: pb, PUBLIC_URL: 'https://topchat.test' });
   server = require('../server').server; A = require('../lib/auth'); db = require('../lib/db');
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`;
@@ -189,16 +192,18 @@ test('wallet & monetization: eligibility enforced, admin approves, tips credited
   db.prepare("INSERT INTO platform_settings(key,value) VALUES ('monetization_min_followers','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); db.prepare("INSERT INTO platform_settings(key,value) VALUES ('monetization_min_likes','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();
   await fan.post('/api/users/creator/follow'); assert.equal((await c.post('/api/monetization/apply')).status, 200);
   assert.equal((await fan.post('/api/tips', { username: 'creator', amount: 1000 })).status, 400, 'not approved yet');
-  assert.equal((await c.post('/api/wallet/withdraw', { amount: 5000, provider: 'mtn', phone: '0788123456' })).status, 403);
+  const WD = (o) => ({ method: 'mtn_momo', details: { phone: '0788123456' }, password: 'password123', ...o }); assert.equal((await c.post('/api/wallet/withdraw', WD({ amount: 5000 }))).status, 403);
   const ad = await adminLogin(); assert.equal((await ad.post(`/api/tc/monetization/${c.id}`, { action: 'approve' })).status, 200);
   const tip = await fan.post('/api/tips', { username: 'creator', amount: 6000, message: 'wow' }); assert.equal(tip.status, 200);
   const { id } = await pay(fan, 'tip', tip.data.tip.id, 'mtn', '0788123456', 'SUCCESSFUL'); assert.equal((await settle(fan, id)).status, 'success');
   assert.equal((await c.get('/api/wallet')).data.balance_rwf, 6000);
-  assert.equal((await c.post('/api/wallet/withdraw', { amount: 9000, provider: 'mtn', phone: '0788123456' })).status, 400, 'over balance');
-  assert.equal((await c.post('/api/wallet/withdraw', { amount: 1000, provider: 'mtn', phone: '0788123456' })).status, 400, 'under minimum');
-  const w = await c.post('/api/wallet/withdraw', { amount: 5000, provider: 'mtn', phone: '0788123456' }); assert.equal(w.status, 200); assert.equal((await c.get('/api/wallet')).data.balance_rwf, 1000);
-  assert.equal((await ad.post(`/api/tc/withdrawals/${w.data.withdrawal_id}`, { action: 'paid' })).status, 400, 'needs reference');
-  assert.equal((await ad.post(`/api/tc/withdrawals/${w.data.withdrawal_id}`, { action: 'paid', reference: 'MP123' })).status, 200);
+  assert.equal((await c.post('/api/wallet/withdraw', WD({ amount: 9000 }))).status, 400, 'over balance'); assert.equal((await c.post('/api/wallet/withdraw', WD({ amount: 5000, password: 'wrong-pass' }))).status, 403, 'wrong password is 403, never a logout');
+  assert.equal((await c.post('/api/wallet/withdraw', WD({ amount: 1000 }))).status, 400, 'under minimum');
+  const w = await c.post('/api/wallet/withdraw', WD({ amount: 5000 })); assert.equal(w.status, 200, JSON.stringify(w.data)); assert.equal((await c.get('/api/wallet')).data.balance_rwf, 1000);
+  await wait(400); const po = db.prepare('SELECT * FROM payouts WHERE id=?').get(w.data.payout_id); assert.equal(po.status, 'processing', 'sent to the provider automatically'); assert.equal(Object.keys(stub.disb).length >= 1, true);
+  stub.disbStatus = 'SUCCESSFUL'; db.prepare('UPDATE payouts SET next_run_at=0 WHERE id=?').run(po.id); require('../server').kit.payouts.kick(); await wait(500);
+  assert.equal(db.prepare('SELECT status FROM payouts WHERE id=?').get(po.id).status, 'paid', 'reconciler marks it paid without any administrator'); assert.equal((await c.get('/api/wallet')).data.balance_rwf, 1000);
+  assert.equal((await ad.post('/api/tc/withdrawals/1', { action: 'paid', reference: 'x' })).status, 404, 'no manual confirmation endpoint exists');
   assert.equal((await ad.post(`/api/tc/monetization/${c.id}`, { action: 'suspend' })).status, 200); assert.equal((await fan.post('/api/tips', { username: 'creator', amount: 500 })).status, 400, 'suspended creators get no tips');
 });
 
@@ -209,9 +214,9 @@ test('ads: pricing, review → pay → serve → valid-view rules (dedupe, own a
   assert.equal((await adv.post('/api/ads/campaigns', { format: 'image', media_id: im, title: 'Sale', link_url: 'javascript:alert(1)', target_views: 1000 })).status, 400, 'unsafe link rejected');
   assert.equal((await adv.post('/api/ads/campaigns', { format: 'image', media_id: im, title: 'Sale', link_url: 'https://shop.example', target_views: 1500 })).status, 400, 'multiples of 1000');
   const cr = await adv.post('/api/ads/campaigns', { format: 'image', media_id: im, title: 'Big Sale', link_url: 'https://shop.example', target_views: 1000, placements: ['feed'] }); assert.equal(cr.status, 200, JSON.stringify(cr.data)); const cid = cr.data.campaign.id; assert.equal(cr.data.campaign.price_rwf, 1450);
-  assert.equal((await adv.post('/api/payments', { purpose: 'ad', ref_id: cid, provider: 'mtn', phone: '0788123456' })).status, 400, 'cannot pay before approval');
-  assert.equal((await v1.get('/api/ads/serve?placement=feed')).data.ad, null, 'unapproved ads are not served');
-  const ad = await adminLogin(); assert.equal((await adv.post(`/api/tc/ads/${cid}/review`, { action: 'approve' })).status, 401); assert.equal((await ad.post(`/api/tc/ads/${cid}/review`, { action: 'approve' })).status, 200);
+  assert.equal(cr.data.campaign.status, 'approved', 'approved automatically, no administrator review');
+  assert.equal((await v1.get('/api/ads/serve?placement=feed')).data.ad, null, 'ads are not served before the payment is verified');
+  const ad = await adminLogin(); 
   const { id } = await pay(adv, 'ad', cid, 'mtn', '0788123456', 'SUCCESSFUL'); assert.equal((await settle(adv, id)).status, 'success');
   assert.equal((await adv.get('/api/ads/campaigns/' + cid)).data.campaign.status, 'active');
   assert.equal((await adv.get('/api/ads/serve?placement=feed')).data.ad, null, 'own ads are not shown to the advertiser');
@@ -233,18 +238,18 @@ test('ads: pricing, review → pay → serve → valid-view rules (dedupe, own a
 
 test('password reset: user (manual via admin link and via email), admin password change needs password + TOTP', async () => {
   const u = await signup('forgetful'); const out = new Client();
-  const f = await out.post('/api/auth/forgot', { identifier: 'forgetful@example.test' }); assert.equal(f.data.mode, 'email'); await wait(100); stub.mail = stub.mail.filter((m) => !/Verify your TopChat email/.test(m.subject)); assert.equal(stub.mail.length, 1, 'only the reset email remains (verification emails are separate)');
+  const f = await out.post('/api/auth/forgot', { identifier: 'forgetful@example.test' }); assert.equal(f.data.mode, 'email'); await wait(100); stub.mail = stub.mail.filter((m) => !/Verify your Tokpat email/.test(m.subject)); assert.equal(stub.mail.length, 1, 'only the reset email remains (verification emails are separate)');
   const link = stub.mail[0].text.match(/token=([\w-]+)/)[1]; assert.equal((await out.post('/api/auth/reset', { token: link, password: 'short' })).status, 400);
   assert.equal((await out.post('/api/auth/reset', { token: link, password: 'brand-new-pass-77' })).status, 200); assert.equal((await out.post('/api/auth/reset', { token: link, password: 'another-pass-8888' })).status, 400, 'single use');
   assert.equal((await u.get('/api/feed')).status, 401, 'old sessions revoked'); assert.equal((await new Client().post('/api/auth/login', { identifier: 'forgetful', password: 'brand-new-pass-77' })).status, 200);
   assert.equal((await out.post('/api/auth/forgot', { identifier: 'nobody-here' })).data.ok, true, 'same answer for unknown accounts');
   const ad = await adminLogin(); const lk = await ad.post(`/api/tc/users/${u.id}/reset-link`); assert.match(lk.data.link, /^https:\/\/topchat\.test\/reset\?token=/);
   assert.equal((await ad.post('/api/tc/password', { current: 'Str0ng!Passphrase#42', code: '000000', next: 'Another!Strong#Pass99' })).status, 401, 'needs 2FA code');
-  const ch = await signup('chpw'); assert.equal((await ch.post('/api/auth/change-password', { current: 'wrongwrong', next: 'new-password-123' })).status, 401); assert.equal((await ch.post('/api/auth/change-password', { current: 'password123', next: 'new-password-123' })).status, 200);
+  const ch = await signup('chpw'); assert.equal((await ch.post('/api/auth/change-password', { current: 'wrongwrong', next: 'new-password-123' })).status, 403); assert.equal((await ch.post('/api/auth/change-password', { current: 'password123', next: 'new-password-123' })).status, 200);
 });
 
 test('payments: bank transfer is only confirmed by an administrator after the customer submits a reference; unknown/other-user access refused', async () => {
-  Object.assign(process.env, { BANK_NAME: 'Test Bank', BANK_ACCOUNT_NAME: 'TopChat Ltd', BANK_ACCOUNT_NUMBER: '000111222' });
+  Object.assign(process.env, { BANK_NAME: 'Test Bank', BANK_ACCOUNT_NAME: 'Tokpat Ltd', BANK_ACCOUNT_NUMBER: '000111222' });
   const to = await signup('bankto'); const fan = await signup('bankfan'); const other = await signup('bankother'); const ad = await adminLogin();
   const toId = db.prepare("SELECT id FROM users WHERE username='bankto'").get().id, fanId = db.prepare("SELECT id FROM users WHERE username='bankfan'").get().id;
   const tipId = Number(db.prepare("INSERT INTO tips(from_user,to_user,amount_rwf,fee_rwf) VALUES (?,?,?,?)").run(fanId, toId, 5000, 500).lastInsertRowid);
@@ -260,4 +265,62 @@ test('payments: bank transfer is only confirmed by an administrator after the cu
   assert.equal((await fan.get('/api/payments/' + id)).data.payment.status, 'success'); assert.equal(db.prepare("SELECT status FROM tips WHERE id=?").get(tipId).status, 'paid', 'tip applied after admin confirmation');
   assert.equal((await ad.post('/api/tc/payments/' + id + '/review', { action: 'confirm' })).status, 404, 'cannot confirm twice');
   assert.ok(db.prepare("SELECT 1 FROM audit_logs WHERE action='payment.bank.confirm'").get(), 'audited');
+});
+
+test('marketplace trust: escrow, delivery code, auto-release, auto-refund, automatic disputes (no administrator)', async () => {
+  const kit = require('../server').kit; const bal = async (c) => (await c.get('/api/wallet')).data.balance_rwf;
+  db.prepare('UPDATE products SET stock=20 WHERE id=?').run(prod.id);
+  const mkPaid = async () => {
+    await buyer.post('/api/market/cart', { product_id: prod.id, qty: 1 }); const g = (await buyer.get('/api/market/cart')).data.groups[0];
+    const id = (await buyer.post('/api/market/checkout', { shop_id: g.shop.id, address: 'addr', phone: '0788123456' })).data.order.id; await seller.post(`/api/market/orders/${id}/accept`);
+    const p = await pay(buyer, 'order', id, 'mtn', '0788123456'); stub.mtn[p.id] = 'SUCCESSFUL'; assert.equal((await settle(buyer, p.id)).status, 'success'); return id;
+  };
+  const stockNow = () => db.prepare('SELECT stock FROM products WHERE id=?').get(prod.id).stock; const price = db.prepare('SELECT price_rwf n FROM products WHERE id=?').get(prod.id).n;
+  // A) seller never ships -> automatic cancellation and refund into the buyer's wallet
+  let b0 = await bal(buyer), s0 = await bal(seller); const a = await mkPaid(); const stock0 = stockNow();
+  const ob = (await buyer.get('/api/market/orders/' + a)).data.order; assert.match(ob.escrow.code, /^\d{6}$/, 'buyer sees the delivery code'); assert.equal((await seller.get('/api/market/orders/' + a)).data.order.escrow.code, undefined, 'seller never sees the code');
+  assert.equal(await bal(seller), s0, 'paid money is held, not given to the seller yet');
+  db.prepare('UPDATE order_trust SET ship_by=1 WHERE order_id=?').run(a); kit.escrow.sweep();
+  assert.equal((await buyer.get('/api/market/orders/' + a)).data.order.status, 'cancelled'); assert.equal(await bal(buyer), b0 + price, 'buyer refunded automatically'); assert.equal(stockNow(), stock0 + 1, 'stock returned'); assert.equal(await bal(seller), s0);
+  assert.equal((await buyer.get('/api/wallet')).data.can_withdraw, true, 'refunded money can be withdrawn');
+  // B) shipped, buyer silent -> automatic release to the seller (once)
+  const b = await mkPaid(); await seller.post(`/api/market/orders/${b}/ship`, { note: 'moto' }); s0 = await bal(seller);
+  kit.escrow.sweep(); assert.equal((await buyer.get('/api/market/orders/' + b)).data.order.status, 'shipped', 'not released before the deadline');
+  db.prepare('UPDATE order_trust SET auto_release_at=1 WHERE order_id=?').run(b); kit.escrow.sweep(); kit.escrow.sweep();
+  assert.equal((await buyer.get('/api/market/orders/' + b)).data.order.status, 'delivered'); assert.equal(await bal(seller), s0 + price, 'seller paid exactly once');
+  // C) delivery code: seller paid at handover without waiting for the buyer
+  const cOrder = await mkPaid(); s0 = await bal(seller); const code = (await buyer.get('/api/market/orders/' + cOrder)).data.order.escrow.code;
+  assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code: '000000' })).status, 400); assert.equal((await buyer.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 403, 'only the seller can enter the code');
+  assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 200); assert.equal(await bal(seller), s0 + price); assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 400, 'cannot be completed twice');
+  // D) buyer reports a problem: auto-release stops; no seller reply -> refund
+  const d = await mkPaid(); await seller.post(`/api/market/orders/${d}/ship`, { note: 'moto' }); s0 = await bal(seller); b0 = await bal(buyer);
+  assert.equal((await buyer.post(`/api/market/orders/${d}/dispute`, { reason: 'nonsense' })).status, 400); assert.equal((await seller.post(`/api/market/orders/${d}/dispute`, { reason: 'not_received' })).status, 403);
+  assert.equal((await buyer.post(`/api/market/orders/${d}/dispute`, { reason: 'not_received', detail: 'never arrived' })).status, 200);
+  db.prepare('UPDATE order_trust SET auto_release_at=1 WHERE order_id=?').run(d); kit.escrow.sweep(); assert.equal((await buyer.get('/api/market/orders/' + d)).data.order.status, 'shipped', 'a dispute stops auto-release');
+  db.prepare('UPDATE order_disputes SET respond_by=1 WHERE order_id=?').run(d); kit.escrow.sweep();
+  assert.equal((await buyer.get('/api/market/orders/' + d)).data.order.status, 'refunded'); assert.equal(await bal(buyer), b0 + price); assert.equal(await bal(seller), s0, 'seller was never paid');
+  // E) seller agrees to refund; buyer can withdraw the report
+  const e = await mkPaid(); await seller.post(`/api/market/orders/${e}/ship`, {}); const dr = await buyer.post(`/api/market/orders/${e}/dispute`, { reason: 'damaged', detail: 'broken screen' }); assert.equal(dr.status, 200, JSON.stringify(dr.data)); b0 = await bal(buyer);
+  assert.equal((await seller.post(`/api/market/orders/${e}/dispute-reply`, { refund: true })).status, 200); assert.equal(await bal(buyer), b0 + price);
+  const f = await mkPaid(); await seller.post(`/api/market/orders/${f}/ship`, {}); await buyer.post(`/api/market/orders/${f}/dispute`, { reason: 'damaged', detail: 'broken screen' });
+  assert.equal((await buyer.post(`/api/market/orders/${f}/dispute-withdraw`)).status, 200); assert.equal((await buyer.post(`/api/market/orders/${f}/confirm`)).status, 200);
+  assert.equal(require('../server').kit.fin.audit().ok, true, 'finance invariants still hold');
+});
+
+test('boost, extra backgrounds, product country/place filters', async () => {
+  const a = await signup('boost_a'); const b = await signup('boost_b');
+  const img = await upload(a);
+  const p = await a.post('/api/posts', { body: 'Boost me', media_id: img }); assert.equal(p.status, 200);
+  assert.equal((await b.post('/api/ads/boost', { post_id: p.data.post.id, target_views: 1000 })).status, 400, 'only the owner can boost');
+  assert.equal((await a.post('/api/ads/boost', { post_id: p.data.post.id, target_views: 999 })).status, 400, 'package size');
+  const r = await a.post('/api/ads/boost', { post_id: p.data.post.id, target_views: 1000 }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.campaign.status, 'approved'); assert.ok(r.data.campaign.link_url.endsWith('/post/' + p.data.post.id));
+  const txt = await a.post('/api/posts', { body: 'text only' }); assert.equal((await a.post('/api/ads/boost', { post_id: txt.data.post.id, target_views: 1000 })).status, 400, 'text-only post cannot be boosted');
+  const bg = await a.post('/api/posts', { body: 'bg', post_bg: 'g30', text_color: '#ffffff', font_size: 30 }); assert.equal(bg.data.post.post_bg, 'g30');
+  const shop = await a.post('/api/market/shops', { name: 'Boost Shop', location: 'Kigali' }); assert.equal(shop.status, 200, JSON.stringify(shop.data));
+  const pr = await a.post('/api/market/products', { title: 'Kenya mug', category: 'home', condition: 'new', price_rwf: 3000, stock: 4, location: 'Kigali', country: 'Kenya', place: 'Westlands' });
+  assert.equal(pr.status, 200, JSON.stringify(pr.data)); assert.equal(pr.data.product.country, 'Kenya'); assert.equal(pr.data.product.place, 'Westlands');
+  const f1 = await b.get('/api/market/products?country=Kenya'); assert.ok(f1.data.products.some((x) => x.title === 'Kenya mug'));
+  const f2 = await b.get('/api/market/products?place=Westlands'); assert.ok(f2.data.products.some((x) => x.title === 'Kenya mug'));
+  const f3 = await b.get('/api/market/products?country=Uganda'); assert.ok(!f3.data.products.some((x) => x.title === 'Kenya mug'));
 });

@@ -27,13 +27,11 @@ module.exports = (kit) => {
     if (!A.rateLimit('forgot-ip:' + c.ip, 10, 3600e3) || !A.rateLimit('forgot:' + ident, 3, 3600e3)) throw new HttpError(429, 'Too many requests. Try again later.');
     const ph = ident.startsWith('+') && kit.normalizePhone ? kit.normalizePhone(ident) : null;
     const u = db.prepare("SELECT id, email, full_name FROM users WHERE (email=? OR username=? OR (phone IS NOT NULL AND phone=?)) AND role<>'admin' AND status IN ('active','restricted','deactivated')").get(ident, ident, ph || '');
-    const canMail = (x) => mailOn() && x && !/@phone\.invalid$/.test(x.email); const mode = canMail(u) || (!u && mailOn()) ? 'email' : 'manual';
+    const canMail = (x) => mailOn() && x && !/@phone\.invalid$/.test(x.email); const mode = canMail(u) || (!u && mailOn()) ? 'email' : 'code'; // no email provider: the user resets with a recovery code, never through an administrator
     if (u) {
       if (canMail(u)) {
         const { link } = makeLink(u.id, c.req);
-        sendMail(u.email, 'Reset your TopChat password', `Hi ${u.full_name},\n\nUse this link within 1 hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email.`).catch((e) => console.error('[topchat] reset email failed:', e.message));
-      } else if (!db.prepare("SELECT 1 FROM password_resets WHERE user_id=? AND kind='request' AND fulfilled_at IS NULL AND created_at > unixepoch() - 86400").get(u.id)) {
-        db.prepare("INSERT INTO password_resets(user_id,kind) VALUES (?, 'request')").run(u.id);
+        sendMail(u.email, 'Reset your Tokpat password', `Hi ${u.full_name},\n\nUse this link within 1 hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email.`).catch((e) => console.error('[topchat] reset email failed:', e.message));
       }
     }
     // Same answer whether or not the account exists, so this cannot be used to discover accounts.
@@ -56,10 +54,36 @@ module.exports = (kit) => {
     notifySystem(row.user_id, 'security', 'Your password was changed. If this was not you, reset it again now.', '/settings');
     return { ok: true };
   });
+
+  // ---- recovery codes: self-service reset when email delivery is not available (no administrator involved) ----
+  const newCode = () => { const b = crypto.randomBytes(8).toString('hex'); return b.slice(0, 5) + '-' + b.slice(5, 10) + '-' + b.slice(10, 15); };
+  route('GET', '/api/me/recovery-codes', (c) => ({ remaining: db.prepare('SELECT COUNT(*) n FROM recovery_codes WHERE user_id=? AND used_at IS NULL').get(c.user.id).n }));
+  route('POST', '/api/me/recovery-codes', (c) => {
+    if (!A.rateLimit('rc:' + c.user.id, 5, 3600e3)) throw new HttpError(429, 'Too many attempts.');
+    const u = db.prepare('SELECT password_hash FROM users WHERE id=?').get(c.user.id); if (!A.verifyPassword(String(c.body.password || ''), u.password_hash)) throw new HttpError(403, 'Your password is incorrect.');
+    const codes = Array.from({ length: 8 }, newCode);
+    db.exec('BEGIN'); try { db.prepare('DELETE FROM recovery_codes WHERE user_id=?').run(c.user.id); for (const x of codes) db.prepare('INSERT INTO recovery_codes(user_id,code_hash) VALUES (?,?)').run(c.user.id, sha(x)); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    notifySystem(c.user.id, 'security', 'New recovery codes were created for your account. Older codes no longer work.', '/settings');
+    return { codes }; // shown once; only hashes are stored
+  });
+  route('POST', '/api/auth/reset-with-code', { auth: false }, (c) => {
+    const ident = String(c.body.identifier || '').trim().toLowerCase().slice(0, 200); const code = String(c.body.code || '').trim().toLowerCase();
+    if (!A.rateLimit('rcuse-ip:' + c.ip, 15, 3600e3) || !A.rateLimit('rcuse:' + ident, 8, 3600e3)) throw new HttpError(429, 'Too many attempts. Try again later.');
+    const bp = A.passwordProblem(c.body.password, false); if (bp) throw bad(bp);
+    const ph = ident.startsWith('+') && kit.normalizePhone ? kit.normalizePhone(ident) : null;
+    const u = db.prepare("SELECT id FROM users WHERE (email=? OR username=? OR (phone IS NOT NULL AND phone=?)) AND role<>'admin' AND status IN ('active','restricted','deactivated')").get(ident, ident, ph || '');
+    const row = u && db.prepare('SELECT id FROM recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL').get(u.id, sha(code));
+    if (!row) throw bad('That account or recovery code is not valid.');
+    db.exec('BEGIN'); try {
+      db.prepare("UPDATE users SET password_hash=?, status=CASE WHEN status='deactivated' THEN 'active' ELSE status END WHERE id=?").run(A.hashPassword(c.body.password), u.id);
+      db.prepare('UPDATE recovery_codes SET used_at=unixepoch() WHERE id=?').run(row.id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    notifySystem(u.id, 'security', 'Your password was reset with a recovery code. If this was not you, reset it again now.', '/settings'); return { ok: true };
+  });
   route('POST', '/api/auth/change-password', (c) => {
     if (!A.rateLimit('chpw:' + c.user.id, 10, 3600e3)) throw new HttpError(429, 'Too many attempts.');
     const u = db.prepare('SELECT password_hash FROM users WHERE id=?').get(c.user.id);
-    if (!A.verifyPassword(String(c.body.current || ''), u.password_hash)) throw new HttpError(401, 'Your current password is incorrect.');
+    if (!A.verifyPassword(String(c.body.current || ''), u.password_hash)) throw new HttpError(403, 'Your current password is incorrect.');
     const bp = A.passwordProblem(c.body.next, false); if (bp) throw bad(bp);
     db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(A.hashPassword(c.body.next), c.user.id);
     db.prepare('DELETE FROM sessions WHERE user_id=? AND id<>?').run(c.user.id, c.user.sid); // sign out other devices

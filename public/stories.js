@@ -47,7 +47,7 @@
     const musicBtn = h('button', { class: 'sv-music', hidden: true, 'aria-label': 'Story music', onclick: () => { if (!audio) return; if (audio.paused || musicOff) { musicOff = false; audio.play().catch(() => {}); } else { musicOff = true; audio.pause(); } paintMusic(); } });
     const storySoundBtn = h('button', { class: 'icon-btn tc-media-sound-toggle', 'aria-label': TC.mediaSound.get() ? 'Mute video' : 'Turn sound on', onclick: (e) => { e.stopPropagation(); TC.mediaSound.set(!TC.mediaSound.get()); const v = stage.querySelector('video'); if (v) { v.muted = !!list[i].music_url || !TC.mediaSound.get(); if (v.paused) v.play().catch(() => {}); } paintStorySound(); } }, TC.mediaSound.get() ? '🔊' : '🔇');
     function paintStorySound() { storySoundBtn.textContent = TC.mediaSound.get() ? '🔊' : '🔇'; storySoundBtn.setAttribute('aria-label', TC.mediaSound.get() ? 'Mute video' : 'Turn sound on'); }
-    const head = h('div', { class: 'sv-head' }, TC.link('/u/' + data.user.username, { onclick: () => close() }, avatar(data.user, 'sm')), h('b', {}, data.user.username), h('span', { class: 'time' }), title ? h('span', { class: 'pill' }, title) : null, h('div', { class: 'grow' }), storySoundBtn, musicBtn, pauseBtn,
+    const head = h('div', { class: 'sv-head' }, TC.link('/u/' + data.user.username, { onclick: () => close() }, avatar(data.user, 'sm')), h('b', {}, data.user.username, TC.vtick(data.user)), h('span', { class: 'time' }), title ? h('span', { class: 'pill' }, title) : null, h('div', { class: 'grow' }), storySoundBtn, musicBtn, pauseBtn,
       mine && !hl ? h('button', { class: 'icon-btn', 'aria-label': 'Delete story', onclick: async () => { pause(); if (!(await TC.confirm('Delete story?', 'This removes it for everyone.', 'Delete', true))) return resume(); await TC.api.del('/api/stories/' + list[i].id).catch(err); close(); document.dispatchEvent(new CustomEvent('tc:story')); } }, icon('trash')) : null,
       mine && hl ? h('button', { class: 'icon-btn', 'aria-label': 'Delete highlight', onclick: async () => { if (await TC.confirm('Delete highlight?', 'The whole highlight is removed.', 'Delete', true)) { await TC.api.del('/api/highlights/' + data.highlight_id).catch(err); close(); TC.render(); } } }, icon('trash')) : null,
       h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => close() }, icon('x')));
@@ -151,7 +151,7 @@
 
 
   // ================= Story studio (composer): text styling, image text, video mute, optional music =================
-  const SBG = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', '#111827', '#ef4444', '#16a34a', '#2563eb'];
+  const SBG = [...Array.from({ length: 36 }, (_, i) => 'g' + (i + 1)), '#111827', '#ef4444', '#16a34a', '#2563eb'];
   const SCOL = ['#ffffff', '#000000', '#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c'];
   const bgStyle = (b) => (b && b[0] === '#' ? 'background:' + b : '');
   TC.storyStudio = () => {
@@ -303,18 +303,21 @@
       const share = h('button', { class: 'rl-btn', 'aria-label': 'Share', onclick: () => TC.shareSheet({ title: 'Share', link: location.origin + '/post/' + p.id, onSend: (t, note) => TC.api.post(`/api/posts/${p.id}/share`, { ...t, note }) }) }, icon('send'), h('span', {}, 'Share'));
       const fbs = []; const paintF = () => fbs.forEach((b) => { b.textContent = p.author.is_following ? 'Following' : 'Follow'; b.classList.toggle('primary', !p.author.is_following); });
       const info = (cls) => { const fb = p.author.is_me || !TC.followBtn ? null : TC.followBtn(p.author, paintF); if (fb) fbs.push(fb);
-        return h('div', { class: cls }, h('div', { class: 'rl-who' }, TC.link('/u/' + p.author.username, { class: 'row' }, avatar(p.author, 'sm'), h('b', {}, p.author.username)), fb), p.body ? h('p', { class: 'rl-desc' }, p.body) : null); };
+        return h('div', { class: cls }, h('div', { class: 'rl-who' }, TC.link('/u/' + p.author.username, { class: 'row' }, avatar(p.author, 'sm'), h('b', {}, p.author.username, TC.vtick(p.author))), fb), p.body ? h('p', { class: 'rl-desc' }, p.body) : null, p.views ? h('div', { class: 'rl-views small', style: 'opacity:.85' }, TC.fmt.compact(p.views) + ' views') : null); };
       const box = h('div', { class: 'reel-box' }, v, info('rl-info'), snd);
       const el = h('section', { class: 'reel' }, info('rl-left'), box,
         h('div', { class: 'rl-side' }, lk, h('button', { class: 'rl-btn', 'aria-label': 'Comments', onclick: () => TC.nav('/post/' + p.id) }, icon('comment'), h('span', {}, TC.fmt.compact(p.comments))), rep, share,
           h('button', { class: 'rl-btn', 'aria-label': 'Save', onclick: async () => { try { await TC.api.post(`/api/posts/${p.id}/save`); toast('Saved'); } catch (e) { toast(e.message); } } }, icon('bookmark'))));
+      if (TC.trackView) TC.trackView(p, el);
       return el;
     }
+    const startId = parseInt(new URLSearchParams(location.search).get('start'), 10) || 0; const seenIds = new Set(); let startDone = !startId;
     async function load() {
       if (busy || done) return; busy = true;
       try {
+        if (!startDone) { startDone = true; try { const sp = await TC.api.get('/api/posts/' + startId); const p0 = sp.post || sp; if (p0 && p0.id && p0.media && p0.media.kind === 'video') { seenIds.add(p0.id); feed.insertBefore(reel(p0), sentinel); } } catch { /* the normal reels still load */ } }
         const r = await TC.api.get('/api/reels?offset=' + offset);
-        r.reels.forEach((p) => { feed.insertBefore(reel(p), sentinel); TC.adsAfter && TC.adsAfter('reels', ++reelCount, (n) => feed.insertBefore(n, sentinel), (a) => { const s = h('section', { class: 'reel adreel' }); s.append(a); return s; }); });
+        r.reels.filter((p) => !seenIds.has(p.id)).forEach((p) => { seenIds.add(p.id); feed.insertBefore(reel(p), sentinel); TC.adsAfter && TC.adsAfter('reels', ++reelCount, (n) => feed.insertBefore(n, sentinel), (a) => { const s = h('section', { class: 'reel adreel' }); s.append(a); return s; }); });
         if (!r.next_offset) { done = true; if (!feed.querySelector('.reel')) feed.insertBefore(h('div', { class: 'reel empty-reel' }, TC.empty('No reels yet', 'Be the first to share a short video.', h('button', { class: 'btn primary', onclick: () => TC.compose('reel') }, 'Create a reel'))), sentinel); } else offset = r.next_offset;
       } catch (e) { feed.insertBefore(h('div', { class: 'reel' }, TC.empty('Could not load reels', e.message)), sentinel); done = true; }
       busy = false;

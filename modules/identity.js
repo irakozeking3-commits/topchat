@@ -24,7 +24,7 @@ module.exports = (kit) => {
     const u = db.prepare('SELECT id,email,full_name,email_verified FROM users WHERE id=?').get(userId); if (!u || u.email_verified || /@phone\.invalid$/.test(u.email)) return false;
     const token = crypto.randomBytes(32).toString('base64url');
     db.prepare('INSERT INTO email_verifications(user_id,email,token_hash,expires_at) VALUES (?,?,?,unixepoch()+86400)').run(u.id, u.email, sha(token));
-    await kit.sendMail(u.email, 'Verify your TopChat email', `Hi ${u.full_name},\n\nConfirm your email address within 24 hours:\n${base(req)}/verify-email?token=${token}\n\nIf you did not create a TopChat account, ignore this email.`);
+    await kit.sendMail(u.email, 'Verify your Tokpat email', `Hi ${u.full_name},\n\nConfirm your email address within 24 hours:\n${base(req)}/verify-email?token=${token}\n\nIf you did not create a Tokpat account, ignore this email.`);
     return true;
   };
   route('POST', '/api/auth/verify-email/send', async (c) => {

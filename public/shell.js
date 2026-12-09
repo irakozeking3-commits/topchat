@@ -34,13 +34,13 @@
 
   // Everything that is not in the rail lives under "More" (desktop) and in the top-right menu (mobile).
   const MORE = [
-    { k: 'ai', path: '/ai', i: 'sparkle', l: 'TopChat AI' },
+    { k: 'ai', path: '/ai', i: 'sparkle', l: 'Tokpat AI' },
     { k: 'creator', path: '/creator', i: 'star', l: 'Creator Studio' },
     { k: 'ads', path: '/ads', i: 'megaphone', l: 'Advertising Manager' },
     { k: 'monetization', path: '/creator', i: 'gift', l: 'Monetization' },
     { k: 'wallet', path: '/wallet', i: 'wallet', l: 'Wallet' },
     { k: 'orders', path: '/orders', i: 'box', l: 'My orders' },
-    { k: 'sell', path: '/sell', i: 'tag', l: 'Sell on TopChat' },
+    { k: 'sell', path: '/sell', i: 'tag', l: 'Sell on Tokpat' },
     { k: 'appearance', path: '/appearance', i: 'palette', l: 'Appearance' },
     { k: 'settings', path: '/settings', i: 'settings', l: 'Settings' },
     { k: 'privacy', path: '/privacy-center', i: 'shield', l: 'Privacy Center' },
@@ -53,7 +53,7 @@
     const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { const bs = [...menu.querySelectorAll('button')]; const i = bs.indexOf(document.activeElement); e.preventDefault(); bs[e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); } else if (e.key === 'Tab') close(); };
     const dark = (document.documentElement.dataset.theme || 'dark') === 'dark';
     const item = (ic, label, fn, note) => h('button', { role: 'menuitem', type: 'button', onclick: () => { close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), note ? h('em', { class: 'setup' }, note) : null);
-    const menu = h('div', { class: 'menu moremenu', role: 'menu', 'aria-label': 'All TopChat features' }, h('div', { class: 'dsect' }, 'All features'),
+    const menu = h('div', { class: 'menu moremenu', role: 'menu', 'aria-label': 'All Tokpat features' }, h('div', { class: 'dsect' }, 'All features'),
       ...MORE.map((m) => item(m.i, m.l, () => TC.nav(m.path), m.k === 'ai' && cfg.ai === false ? 'Setup needed' : (m.k === 'ads' && cfg.ads === false) || (m.k === 'sell' && cfg.marketplace === false) ? 'Off' : '')), h('div', { class: 'dsep' }),
       item(dark ? 'sun' : 'moon', dark ? 'Switch to light mode' : 'Switch to dark mode', () => TC.setPref({ theme: dark ? 'light' : 'dark' })),
       item('info', 'Terms & Policies', () => TC.nav('/terms')), item('users', 'Switch account', () => TC.switchAccount && TC.switchAccount()), item('back', 'Log out', logout));
@@ -110,7 +110,7 @@
       items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
     });
     const side = h('nav', { class: 'side', 'aria-label': 'Main' },
-      h('div', { class: 'sidehead' }, TC.link('/home', { class: 'brand', 'aria-label': 'TopChat home' }, logo(34), h('span', { class: 'name' }, 'TopChat')), toggleBtn), list);
+      h('div', { class: 'sidehead' }, TC.link('/home', { class: 'brand', 'aria-label': 'Tokpat home' }, logo(34), h('span', { class: 'name' }, 'Tokpat')), toggleBtn), list);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open') && !document.querySelector('.moremenu')) shut(); });
     // Hover / keyboard-focus expand: overlay only (the sidebar is position:fixed, the page never moves). Desktop with a real mouse only.
     const fine = window.matchMedia('(min-width: 1025px) and (hover: hover) and (pointer: fine)'); let hov = false, tm = 0;
@@ -124,7 +124,7 @@
     const scrim = h('div', { class: 'side-scrim', onclick: shut });
     const badgeBtn = (path, k, ic, label, badge) => TC.link(path, { class: 'icon-btn rel', 'aria-label': label, 'data-k': k }, icon(ic), h('span', { class: 'badge', 'data-badge': badge, hidden: true, style: 'position:absolute;top:0;right:-2px' }));
     // Mobile: logo on the left; Search, Messages, Notifications and the MENU button on the top-RIGHT.
-    const topbar = h('header', { class: 'topbar' }, TC.link('/home', { class: 'brand', 'aria-label': 'TopChat home' }, logo(32), 'TopChat'), h('div', { class: 'grow' }),
+    const topbar = h('header', { class: 'topbar' }, TC.link('/home', { class: 'brand', 'aria-label': 'Tokpat home' }, logo(32), 'Tokpat'), h('div', { class: 'grow' }),
       h('button', { class: 'icon-btn', 'aria-label': 'Search', onclick: openSearch }, icon('search')),
       badgeBtn('/messages', 'messages', 'message', 'Messages', 'msgs'), badgeBtn('/notifications', 'notifications', 'bell', 'Notifications', 'notifs'),
       h('button', { class: 'icon-btn menu-btn', 'aria-label': 'Open menu', 'aria-haspopup': 'dialog', onclick: drawer }, icon('menu')));

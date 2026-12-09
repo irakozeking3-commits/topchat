@@ -1,4 +1,4 @@
-# TopChat on Supabase
+# Tokpat on Supabase
 
 ## What you need
 Only three values from Supabase → Project Settings → **API Keys**, placed in `.env`:
