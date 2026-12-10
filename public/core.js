@@ -88,16 +88,18 @@
   function avatar(u, cls) {
     const name = (u && (u.username || u.full_name)) || '?';
     const hue = ((u && u.id) || name.charCodeAt(0)) * 47 % 360;
-    const fallback = () => h('span', { class: 'av ' + (cls || ''), style: `background:linear-gradient(135deg,hsl(${hue} 70% 55%),hsl(${(hue + 50) % 360} 70% 45%))`, 'aria-hidden': 'true' },
-      name.trim().charAt(0).toUpperCase(), u && u.online ? h('span', { class: 'dot', title: 'Online' }) : null);
+    const fallback = () => h('span', { class: 'av-fallback', style: `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,hsl(${hue} 70% 55%),hsl(${(hue + 50) % 360} 70% 45%))` }, name.trim().charAt(0).toUpperCase());
+    const dot = () => u && u.online ? h('span', { class: 'dot', title: 'Online' }) : null;
     if (u && u.avatar_url) {
       const wrap = h('span', { class: 'av ' + (cls || ''), 'aria-hidden': 'true' });
       const img = h('img', { src: u.avatar_url, alt: '', loading: 'lazy', decoding: 'async' });
-      img.addEventListener('error', () => { wrap.replaceWith(fallback()); }, { once: true });
-      wrap.append(img, u.online ? h('span', { class: 'dot', title: 'Online' }) : null);
+      img.addEventListener('error', () => {
+        if (img.parentNode === wrap) { img.remove(); wrap.prepend(fallback()); }
+      }, { once: true });
+      wrap.append(img, dot());
       return wrap;
     }
-    return fallback();
+    return h('span', { class: 'av ' + (cls || ''), 'aria-hidden': 'true' }, fallback(), dot());
   }
   function ago(ts) {
     const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);

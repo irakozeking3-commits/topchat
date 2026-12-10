@@ -699,7 +699,7 @@ function sendMessageToUser(from, toId, body, attachment) {
   db.prepare('UPDATE conversations SET last_message_at=unixepoch() WHERE id=?').run(id);
   db.prepare('UPDATE conversation_participants SET last_read_message_id=? WHERE conversation_id=? AND user_id=?').run(Number(r.lastInsertRowid), id, from.id);
   const msg = shapeMessage(db.prepare('SELECT * FROM messages WHERE id=?').get(Number(r.lastInsertRowid)));
-  const payload = { message: msg, from: { username: from.username, full_name: from.full_name } };
+  const payload = { message: msg, from: { username: from.username, full_name: from.full_name, avatar_url: from.avatar_url || null } };
   push(from.id, 'message', payload); push(toId, 'message', payload);
   return { conversation_id: id, message: msg };
 }

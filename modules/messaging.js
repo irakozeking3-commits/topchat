@@ -243,7 +243,7 @@ module.exports = (kit) => {
     db.prepare('UPDATE conversation_participants SET last_read_message_id=? WHERE conversation_id=? AND user_id=?').run(mid, convId, from.id);
     // a conversation you deleted (or a declined request) from the other side comes back only when it is allowed to
     const msg = shapeMessage(db.prepare('SELECT * FROM messages WHERE id=?').get(mid));
-    const payload = { message: msg, from: { username: from.username, full_name: from.full_name } };
+    const payload = { message: msg, from: { username: from.username, full_name: from.full_name, avatar_url: from.avatar_url || null } };
     toAll(convId, 'message', payload);
     deliverTo(convId, mid, from.id);
     pushMessage(convId, from, msg);

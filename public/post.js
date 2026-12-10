@@ -467,7 +467,7 @@
     });
 
     const node = (c) => h('div', { class: 'cmt' },
-      avatar({ id: c.user_id, username: c.username, full_name: c.full_name || c.username, avatar_url: c.avatar_url }, 'sm'),
+      avatar({ full_name: c.username, avatar_url: c.avatar_url }, 'sm'),
       h('div', { class: 'bub' },
         TC.link('/u/' + c.username, {}, h('b', {}, c.username, TC.vtick(c))),
         ' ',

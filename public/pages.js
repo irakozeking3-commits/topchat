@@ -39,7 +39,7 @@
       cmtBox.append(list, h('div', { class: 'row' }, input, h('button', { class: 'btn primary sm', onclick: send }, 'Post')));
       try { const r = await TC.api.get(`/api/posts/${p.id}/comments`); list.replaceChildren(...r.comments.map(cmtNode)); if (!r.comments.length) list.append(h('p', { class: 'muted small' }, 'No comments yet.')); } catch (e) { list.replaceChildren(h('p', { class: 'err' }, e.message)); }
     };
-    const cmtNode = (c) => h('div', { class: 'cmt' }, avatar({ id: c.user_id, username: c.username, full_name: c.full_name || c.username, avatar_url: c.avatar_url }, 'sm'), h('div', { class: 'bub' }, TC.link('/u/' + c.username, {}, h('b', {}, c.username, TC.vtick(c))), ' ', c.body, h('div', { class: 'muted small' }, ago(c.created_at))));
+    const cmtNode = (c) => h('div', { class: 'cmt' }, avatar({ full_name: c.full_name || c.username, username: c.username, avatar_url: c.avatar_url || null, id: c.user_id }, 'sm'), h('div', { class: 'bub' }, TC.link('/u/' + c.username, {}, h('b', {}, c.username, TC.vtick(c))), ' ', c.body, h('div', { class: 'muted small' }, ago(c.created_at))));
     const menuWrap = h('div', { class: 'rel' });
     const menuBtn = h('button', { class: 'icon-btn', 'aria-label': 'More options', 'aria-haspopup': 'menu' }, icon('more')); menuWrap.append(menuBtn);
     menuBtn.onclick = () => {
