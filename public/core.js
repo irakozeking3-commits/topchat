@@ -120,7 +120,7 @@
     for (let attempt = 0; ; attempt++) {
       try { r = await fetch(url, opts); break; } catch (err) {
         if (method === 'GET' && attempt < 2) { await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1))); continue; } // transient failure: try again quietly
-        const e = new Error('Could not reach the Tokpat server' + (err && err.message ? ': ' + err.message : '') + '. Check that the server is running, then reload.'); e.network = true; throw e;
+        const e = new Error('no internet connection' + (err && err.message ? ': ' + err.message : '') + '. Check your internet connection, then reload.'); e.network = true; throw e;
       }
     }
     let data = {}; try { data = await r.json(); } catch { /* empty */ }
