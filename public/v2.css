@@ -470,3 +470,31 @@ body:has(.auth-lang) #lang-fab{display:none}
     justify-content: center;
   }
 }
+
+/* Reels-only spacing: reserve the floating messenger's right-side area without shrinking the video. */
+@media (min-width: 900px) {
+  body.on-reels .reels-wrap {
+    width: min(820px, calc(100% - 170px));
+    max-width: none;
+    margin-left: auto;
+    margin-right: 170px;
+    padding-right: 0;
+  }
+  body.on-reels .reel {
+    justify-content: center;
+  }
+  body.on-reels .rl-left {
+    width: 150px;
+    flex: 0 0 150px;
+    min-width: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  body.on-reels .rl-left .rl-desc {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    -webkit-box-orient: initial;
+    overflow-wrap: anywhere;
+  }
+}
