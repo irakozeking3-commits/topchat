@@ -39,7 +39,7 @@
       cmtBox.append(list, h('div', { class: 'row' }, input, h('button', { class: 'btn primary sm', onclick: send }, 'Post')));
       try { const r = await TC.api.get(`/api/posts/${p.id}/comments`); list.replaceChildren(...r.comments.map(cmtNode)); if (!r.comments.length) list.append(h('p', { class: 'muted small' }, 'No comments yet.')); } catch (e) { list.replaceChildren(h('p', { class: 'err' }, e.message)); }
     };
-    const cmtNode = (c) => h('div', { class: 'cmt' }, avatar({ full_name: c.username }, 'sm'), h('div', { class: 'bub' }, TC.link('/u/' + c.username, {}, h('b', {}, c.username, TC.vtick(c))), ' ', c.body, h('div', { class: 'muted small' }, ago(c.created_at))));
+    const cmtNode = (c) => h('div', { class: 'cmt' }, avatar({ id: c.user_id, username: c.username, full_name: c.full_name || c.username, avatar_url: c.avatar_url }, 'sm'), h('div', { class: 'bub' }, TC.link('/u/' + c.username, {}, h('b', {}, c.username, TC.vtick(c))), ' ', c.body, h('div', { class: 'muted small' }, ago(c.created_at))));
     const menuWrap = h('div', { class: 'rel' });
     const menuBtn = h('button', { class: 'icon-btn', 'aria-label': 'More options', 'aria-haspopup': 'menu' }, icon('more')); menuWrap.append(menuBtn);
     menuBtn.onclick = () => {
@@ -76,7 +76,7 @@
   page(/^\/$/, { title: '' }, (root) => {
     root.append(h('div', { class: 'hero' }, h('div', { class: 'brand' }, logo(44), h('span', {}, 'Tokpat')),
       h('h1', {}, 'Share. Chat. ', h('span', { class: 'grad' }, 'Connect.')),
-      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, ''),
+      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, 'A fast, private-by-design social app with a feed, profiles and live messaging that follows you across every page.'),
       h('div', { class: 'row' }, TC.link('/signup', { class: 'btn primary' }, 'Create account'), TC.link('/login', { class: 'btn' }, 'Log in')),
       h('p', { class: 'small muted' }, TC.legalLinks && TC.legalLinks())));
   });
@@ -149,7 +149,7 @@
   });
 
   // ---------- home / explore ----------
-  const TAB_HELP = { foryou: '', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
+  const TAB_HELP = { foryou: 'Ranked by recent likes and comments, plus a boost for people you follow. No hidden signals.', following: 'Posts from you and people you follow, newest first.', latest: 'Everything visible to you, newest first.' };
   page(/^\/home$/, { auth: true, title: 'Home' }, async (main, _m, token) => {
     let tab = 'foryou', offset = 0, postCount = 0;
     const list = h('div', {}); const more = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', hidden: true }, 'Load more'); const help = h('p', { class: 'muted small' }, TAB_HELP.foryou);

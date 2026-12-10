@@ -454,7 +454,7 @@ route('GET', '/api/saved', (c) => {
 });
 route('GET', '/api/posts/:id/comments', (c) => {
   const id = int(c.params.id); if (!getVisiblePost(id, c.user.id)) throw notFound('Post not found');
-  const rows = db.prepare(`SELECT c.id, c.body, c.parent_id, c.created_at, c.user_id, u.username, u.full_name FROM comments c JOIN users u ON u.id=c.user_id
+  const rows = db.prepare(`SELECT c.id, c.body, c.parent_id, c.created_at, c.user_id, u.username, u.full_name, u.avatar_url FROM comments c JOIN users u ON u.id=c.user_id
     WHERE c.post_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?))
     ORDER BY c.id ASC LIMIT 200`).all(id, c.user.id, c.user.id);
   return { comments: rows.map((r) => ({ ...r, verified: !!kit.isVerified(r.user_id) })) };
@@ -468,7 +468,7 @@ route('POST', '/api/posts/:id/comments', (c) => {
   if (c.body.parent_id) { parent = int(c.body.parent_id, 'parent'); if (!db.prepare('SELECT 1 FROM comments WHERE id=? AND post_id=?').get(parent, id)) throw bad('Invalid parent comment.'); }
   const r = db.prepare('INSERT INTO comments(post_id,user_id,parent_id,body) VALUES (?,?,?,?)').run(id, c.user.id, parent, body);
   notify(p.author.id, c.user.id, parent ? 'reply' : 'comment', id);
-  return { comment: { id: Number(r.lastInsertRowid), body, parent_id: parent, created_at: now(), user_id: c.user.id, username: c.user.username, full_name: c.user.full_name, verified: !!kit.isVerified(c.user.id) } };
+  return { comment: { id: Number(r.lastInsertRowid), body, parent_id: parent, created_at: now(), user_id: c.user.id, username: c.user.username, full_name: c.user.full_name, avatar_url: c.user.avatar_url || null, verified: !!kit.isVerified(c.user.id) } };
 });
 
 // --- users, follows, blocks ---

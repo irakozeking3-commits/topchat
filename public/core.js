@@ -88,9 +88,16 @@
   function avatar(u, cls) {
     const name = (u && (u.username || u.full_name)) || '?';
     const hue = ((u && u.id) || name.charCodeAt(0)) * 47 % 360;
-    if (u && u.avatar_url) return h('span', { class: 'av ' + (cls || ''), 'aria-hidden': 'true' }, h('img', { src: u.avatar_url, alt: '', loading: 'lazy', decoding: 'async' }), u.online ? h('span', { class: 'dot', title: 'Online' }) : null);
-    return h('span', { class: 'av ' + (cls || ''), style: `background:linear-gradient(135deg,hsl(${hue} 70% 55%),hsl(${(hue + 50) % 360} 70% 45%))`, 'aria-hidden': 'true' },
+    const fallback = () => h('span', { class: 'av ' + (cls || ''), style: `background:linear-gradient(135deg,hsl(${hue} 70% 55%),hsl(${(hue + 50) % 360} 70% 45%))`, 'aria-hidden': 'true' },
       name.trim().charAt(0).toUpperCase(), u && u.online ? h('span', { class: 'dot', title: 'Online' }) : null);
+    if (u && u.avatar_url) {
+      const wrap = h('span', { class: 'av ' + (cls || ''), 'aria-hidden': 'true' });
+      const img = h('img', { src: u.avatar_url, alt: '', loading: 'lazy', decoding: 'async' });
+      img.addEventListener('error', () => { wrap.replaceWith(fallback()); }, { once: true });
+      wrap.append(img, u.online ? h('span', { class: 'dot', title: 'Online' }) : null);
+      return wrap;
+    }
+    return fallback();
   }
   function ago(ts) {
     const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
@@ -111,7 +118,7 @@
     for (let attempt = 0; ; attempt++) {
       try { r = await fetch(url, opts); break; } catch (err) {
         if (method === 'GET' && attempt < 2) { await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1))); continue; } // transient failure: try again quietly
-        const e = new Error('no internet connection' + (err && err.message ? ': ' + err.message : '') + '. Check the internet connection, then reload.'); e.network = true; throw e;
+        const e = new Error('Could not reach the Tokpat server' + (err && err.message ? ': ' + err.message : '') + '. Check that the server is running, then reload.'); e.network = true; throw e;
       }
     }
     let data = {}; try { data = await r.json(); } catch { /* empty */ }
