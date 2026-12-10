@@ -147,6 +147,8 @@
       const bar = (label, v, max) => h('div', { class: 'meter' }, h('div', { class: 'row' }, h('span', { class: 'grow' }, label), h('b', {}, TC.fmt.num(v) + ' / ' + TC.fmt.num(max))), h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, Math.round((v / max) * 100))}%` })));
       const app = m.application;
       box.replaceChildren(TC.pageHead('Creator Studio'), h('div', { class: 'statgrid' }, stat('Posts', s.posts), stat('Followers', s.followers), stat('Likes', s.likes), stat('Comments', s.comments), stat('Reposts', s.reposts), stat('Story views', s.story_views)),
+        TC.curCard ? TC.curCard() : null,
+        TC.pushCard ? TC.pushCard() : null,
         h('div', { class: 'card row', style: 'margin-top:14px' }, h('div', { class: 'grow' }, h('b', {}, 'Analytics'), h('div', { class: 'muted small' }, 'Followers, views, likes, top content and ad earnings.')), TC.link('/creator/analytics', { class: 'btn primary' }, 'Open')),
         h('div', { class: 'card row', style: 'margin-top:14px' }, h('div', { class: 'grow' }, h('b', {}, 'Copyright & revenue dashboard'), h('div', { class: 'muted small' }, 'See which content is cleared, flagged or pending, and what counts toward monetization.')), TC.link('/creator/dashboard', { class: 'btn primary' }, 'Open')),
         h('div', { class: 'card', id: 'monetization', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Monetization'),

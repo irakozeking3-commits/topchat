@@ -13,6 +13,7 @@
     "test:pg": "node scripts/test-pg.js",
     "test:rest": "node scripts/test-rest.js",
     "db:setup-sql": "node scripts/build-setup-sql.js",
+    "vapid": "node scripts/gen-vapid.js",
     "db:lint": "node scripts/pg-lint.js",
     "reset-admin": "node --no-warnings --env-file-if-exists=.env scripts/reset-admin.js",
     "db:export-postgres": "node --no-warnings scripts/export-postgres.js",

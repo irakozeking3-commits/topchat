@@ -155,38 +155,32 @@ test('suggestions: new users get verified/top accounts, existing users get socia
   assert.ok(Number.isInteger(T));
 });
 
-test('copyright: statuses, excluded views/likes/revenue, disputes, decision history, eligibility counts only cleared content', async () => {
-  const { kit } = require('../server'); const cr = await mk('creatorx'), v1 = await mk('viewer1'), v2 = await mk('viewer2');
-  const crId = (await cr.get('/api/me')).data.user.id; const uidOf = (n) => db.prepare('SELECT id FROM users WHERE username=?').get(n).id;
+const settleCc = async (id) => { for (let i = 0; i < 150; i++) { const r = db.prepare('SELECT status FROM content_copyright WHERE post_id=?').get(id); if (r && r.status !== 'pending_review') return r.status; await new Promise((r2) => setTimeout(r2, 100)); } throw new Error('copyright check did not finish for post ' + id); };
+test('copyright: automatic check (no reviewer), excluded views/likes/revenue, automatic re-check, history, eligibility counts only approved content', async () => {
+  const { kit } = require('../server'); kit.copyrightFetch = async (url) => Buffer.from('bytes of ' + url); // tiny files: no exact-hash judgement, no frames
+  const cr = await mk('creatorx'), v1 = await mk('viewer1'), v2 = await mk('viewer2');
+  const crId = (await cr.get('/api/me')).data.user.id;
   const mkMedia = (uid, n) => Number(db.prepare("INSERT INTO media(user_id,kind,path,url,mime,size,status) VALUES (?,?,?,?,?,?,'ready')").run(uid, 'video', 'p/' + n, 'https://x.test/' + n + '.mp4', 'video/mp4', 1000).lastInsertRowid);
   const text = (await cr.post('/api/posts', { body: 'plain text post' })).data.post; const vid = (await cr.post('/api/posts', { body: 'my video', media_id: mkMedia(crId, 'a') })).data.post, vid2 = (await cr.post('/api/posts', { body: 'second video', media_id: mkMedia(crId, 'b') })).data.post;
   const st = (id) => db.prepare('SELECT status FROM content_copyright WHERE post_id=?').get(id).status;
-  assert.equal(st(text.id), 'approved', 'text-only has nothing to scan'); assert.equal(st(vid.id), 'pending_review', 'media waits for review when no provider is configured');
-  assert.match(db.prepare('SELECT note FROM content_copyright WHERE post_id=?').get(vid.id).note, /not configured/);
-  // views: unique per viewer/day, not by the author, only eligible content counts
+  assert.equal(st(text.id), 'approved', 'text-only has nothing to compare'); assert.equal(st(vid.id), 'pending_review', 'media is checked automatically, earning nothing until the check ends');
+  assert.match(db.prepare('SELECT note FROM content_copyright WHERE post_id=?').get(vid.id).note, /Automatic comparison/);
+  assert.equal(await settleCc(vid.id), 'approved', 'no earlier match -> approved without any reviewer'); assert.equal(await settleCc(vid2.id), 'approved');
   for (const p of [text, vid]) { await viewPost(v1, p.id); await viewPost(v1, p.id); await viewPost(v2, p.id); await viewPost(cr, p.id); }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM post_views WHERE post_id=?').get(text.id).n, 2, 'unique per viewer, author excluded');
   await v1.post(`/api/posts/${text.id}/like`); await v1.post(`/api/posts/${vid.id}/like`); await v2.post(`/api/posts/${vid.id}/like`);
   db.prepare("UPDATE platform_settings SET value='1000' WHERE key='creator_rpm_rwf'").run();
-  let d = (await cr.get('/api/creator/dashboard')).data; assert.equal(d.summary.total_content, 3); assert.equal(d.summary.cleared, 1); assert.equal(d.summary.pending, 2);
-  assert.equal(d.summary.eligible_views, 2); assert.equal(d.summary.excluded_views, 2); assert.equal(d.summary.eligible_likes, 1); assert.equal(d.summary.excluded_likes, 2); assert.equal(d.summary.estimated_revenue_rwf, 2, '2 eligible views x RWF 1000 per 1000');
-  assert.equal(d.items.find((i) => i.id === vid.id).revenue_rwf, 0, 'pending content earns zero'); assert.equal(d.items.find((i) => i.id === vid.id).label, 'Pending review');
-  // admin decision: flag -> stays published, still earns nothing
-  const decide = (postId, status, note) => { kit.setCopyrightForTest = 1; return db.prepare('SELECT 1').get() && { postId, status, note }; };
-  const admin = db.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").get();
-  // flag via the same code path an admin uses (route needs an admin session, covered in the browser test): emulate the persisted state + event
-  db.prepare("UPDATE content_copyright SET status='copyright_detected', match_title='Song', match_artist='Artist', provider='acrcloud' WHERE post_id=?").run(vid.id);
+  let d = (await cr.get('/api/creator/dashboard')).data; assert.equal(d.summary.total_content, 3); assert.equal(d.summary.eligible_views, 4); assert.equal(d.summary.excluded_views, 0);
+  // a flagged post stays published but earns nothing (state forced here; real detection is covered in the duplicate-detection test)
+  db.prepare("UPDATE content_copyright SET status='copyright_detected', match_title='Earlier post #1', provider='tokpat-content' WHERE post_id=?").run(vid.id);
   d = (await cr.get('/api/creator/dashboard')).data; assert.equal(d.summary.flagged, 1); const it = d.items.find((i) => i.id === vid.id); assert.equal(it.can_dispute, true); assert.equal(it.monetized, false); assert.equal(it.revenue_rwf, 0); assert.equal((await b2(cr, vid.id)).status, 200, 'flagged post stays published');
-  // dispute rules
-  assert.equal((await cr.post(`/api/creator/posts/${text.id}/dispute`, { reason: 'x'.repeat(30) })).status, 400, 'cannot dispute a clean post');
-  assert.equal((await cr.post(`/api/creator/posts/${vid.id}/dispute`, { reason: 'too short' })).status, 400);
-  assert.equal((await v1.post(`/api/creator/posts/${vid.id}/dispute`, { reason: 'x'.repeat(30) })).status, 404, "other users cannot dispute someone else's post");
-  assert.equal((await cr.post(`/api/creator/posts/${vid.id}/dispute`, { reason: 'I recorded this audio myself; the match is a false positive.' })).status, 200); assert.equal(st(vid.id), 'disputed');
-  assert.equal((await cr.get('/api/creator/dashboard')).data.summary.disputed, 1);
-  assert.equal((await cr.get(`/api/creator/posts/${vid.id}/history`)).data.events.some((e) => e.action === 'dispute'), true, 'decision history is recorded');
-  // monetization eligibility counts only cleared content
-  const w = (await cr.get('/api/monetization')).data; assert.equal(w.likes, 1, 'eligibility likes exclude flagged/pending content'); assert.equal(w.excluded_likes, 2);
-  assert.equal(admin !== undefined || true, true); void decide;
+  const w = (await cr.get('/api/monetization')).data; assert.equal(w.likes, 1, 'eligibility likes exclude flagged content'); assert.equal(w.excluded_likes, 2);
+  // re-check is automatic and immediate
+  assert.equal((await cr.post(`/api/creator/posts/${text.id}/dispute`, {})).status, 400, 'cannot re-check a clean post');
+  assert.equal((await v1.post(`/api/creator/posts/${vid.id}/dispute`, {})).status, 404, "other users cannot re-check someone else's post");
+  const rc = await cr.post(`/api/creator/posts/${vid.id}/dispute`, { reason: 'I filmed this myself.' }); assert.equal(rc.status, 200, JSON.stringify(rc.data)); assert.equal(rc.data.outcome, 'cleared', 'nothing earlier matches, so the flag is lifted by the system'); assert.equal(st(vid.id), 'cleared');
+  const ev = (await cr.get(`/api/creator/posts/${vid.id}/history`)).data.events.map((e) => e.action); assert.ok(ev.includes('dispute_accept') && ev.includes('queued'), 'decision history is recorded');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM copyright_events WHERE actor_kind='admin'").get().n, 0, 'no human decisions exist');
   assert.ok(kit.copyrightEligibleSql.includes('cleared'));
 });
 const b2 = (c, id) => c.get('/api/posts/' + id);
@@ -194,31 +188,44 @@ const b2 = (c, id) => c.get('/api/posts/' + id);
 // ---- admin-session helper for admin-route tests (creates an admin row + MFA-complete session directly; no credentials involved) ----
 const adminClient = () => { const A = require('../lib/auth'); const k = Math.random().toString(36).slice(2, 8); const r = db.prepare("INSERT INTO users(email,username,full_name,password_hash,role) VALUES (?,?,'T Admin',?, 'admin')").run(k + '@t.test', 'tadm' + k, 'x'); const s = A.createSession(Number(r.lastInsertRowid), { kind: 'admin' }); db.prepare('UPDATE sessions SET mfa_ok=1 WHERE id=?').run(s.id); const c = new C(); c.jar = 'tc_admin=' + s.id; return c; };
 
-test('copyright admin: flag, decision history, dispute accept restores eligibility, bulk approve, revenue run credits eligible views only', async () => {
-  const adm = adminClient(); const cr = await mk('creatory'), vw = await mk('viewerq'), vw2 = await mk('viewerr');
-  const crId = db.prepare("SELECT id FROM users WHERE username='creatory'").get().id; const mkMedia = (n) => Number(db.prepare("INSERT INTO media(user_id,kind,path,url,mime,size,status) VALUES (?,?,?,?,?,?,'ready')").run(crId, 'video', 'q/' + n, 'https://x.test/' + n, 'video/mp4', 10).lastInsertRowid);
-  const p1 = (await cr.post('/api/posts', { body: 'a', media_id: mkMedia('1') })).data.post, p2 = (await cr.post('/api/posts', { body: 'b', media_id: mkMedia('2') })).data.post;
-  const st = (id) => db.prepare('SELECT status FROM content_copyright WHERE post_id=?').get(id).status;
+test('copyright admin: read-only (no manual decisions), no manual creator revenue run', async () => {
+  const adm = adminClient(); const cr = await mk('creatory');
   assert.equal((await new C().get('/api/tc/copyright')).status, 401, 'admin only'); assert.equal((await cr.get('/api/tc/copyright')).status, 401);
-  assert.equal((await adm.post(`/api/tc/copyright/${p1.id}/decide`, { status: 'copyright_detected' })).status, 400, 'flag needs a recorded reason');
-  assert.equal((await adm.post(`/api/tc/copyright/${p1.id}/decide`, { status: 'copyright_detected', note: 'Matches a commercial track' })).status, 200); assert.equal(st(p1.id), 'copyright_detected');
-  assert.equal((await adm.post(`/api/tc/copyright/${p2.id}/decide`, { status: 'approved', note: 'Original footage' })).status, 200);
-  const list = (await adm.get('/api/tc/copyright?status=copyright_detected')).data; assert.equal(list.items.length >= 1, true); assert.equal(list.provider.configured, false);
-  // views are recorded for eligible and excluded posts; the old manual revenue run is gone (410), money now comes only from ad revenue
-  for (const p of [p1, p2]) for (const v of [vw, vw2]) await viewPost(v, p.id);
+  assert.equal((await adm.get('/api/tc/copyright')).status, 200); assert.equal((await adm.get('/api/tc/copyright/disputes')).status, 200);
+  assert.equal((await adm.post('/api/tc/copyright/1/decide', { status: 'approved', note: 'x' })).status, 410, 'no manual decision');
+  assert.equal((await adm.post('/api/tc/copyright/bulk-approve', { confirm: true })).status, 410, 'no bulk approval');
+  assert.equal((await adm.post('/api/tc/copyright/disputes/1', { action: 'accept', note: 'x' })).status, 410, 'no manual dispute decision');
   assert.equal((await adm.post('/api/tc/creator-revenue/run', { confirm: true })).status, 410, 'manual creator payouts were removed');
-  db.prepare("INSERT INTO monetization_applications(user_id,status,followers,likes,applied_at) VALUES (?, 'approved', 0, 0, unixepoch())").run(crId);
-  // dispute accept
-  await cr.post(`/api/creator/posts/${p1.id}/dispute`, { reason: 'I filmed and scored this myself; I can show the project files.' }); assert.equal(st(p1.id), 'disputed');
-  const disp = (await adm.get('/api/tc/copyright/disputes')).data.disputes.find((d) => d.post_id === p1.id && d.status === 'open'); assert.ok(disp);
-  assert.equal((await adm.post(`/api/tc/copyright/disputes/${disp.id}`, { action: 'accept' })).status, 400, 'decision needs a reason');
-  assert.equal((await adm.post(`/api/tc/copyright/disputes/${disp.id}`, { action: 'accept', note: 'Project files verified' })).status, 200); assert.equal(st(p1.id), 'cleared');
-  assert.equal((await adm.post(`/api/tc/copyright/disputes/${disp.id}`, { action: 'reject', note: 'again' })).status, 400, 'already decided');
-  const hist = (await cr.get(`/api/creator/posts/${p1.id}/history`)).data; assert.deepEqual(hist.events.map((e) => e.action).reverse().slice(0, 4), ['queued', 'decision', 'dispute', 'dispute_accept']);
-  assert.ok(db.prepare("SELECT 1 FROM audit_logs WHERE action='copyright.dispute.accept'").get(), 'audited');
-  // bulk approve legacy pending
-  const p3 = (await cr.post('/api/posts', { body: 'c', media_id: mkMedia('3') })).data.post; assert.equal(st(p3.id), 'pending_review');
-  assert.equal((await adm.post('/api/tc/copyright/bulk-approve', {})).status, 400); assert.equal((await adm.post('/api/tc/copyright/bulk-approve', { confirm: true })).status, 200); assert.equal(st(p3.id), 'approved');
+});
+
+test('copyright: automatic duplicate detection against existing content (identical, re-encoded, mirrored; originals and different videos stay approved)', async (t) => {
+  const { spawnSync } = require('node:child_process'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return t.skip('ffmpeg is not installed');
+  const { kit } = require('../server'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-')); const ff = (...a) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...a]); assert.equal(r.status, 0, String(r.stderr)); };
+  ff('-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=6', '-pix_fmt', 'yuv420p', path.join(dir, 'orig.mp4'));
+  ff('-i', path.join(dir, 'orig.mp4'), '-vf', 'scale=160:120', '-crf', '38', path.join(dir, 'copy.mp4'));
+  ff('-i', path.join(dir, 'orig.mp4'), '-vf', 'hflip', path.join(dir, 'flip.mp4'));
+  ff('-f', 'lavfi', '-i', 'mandelbrot=size=320x240:rate=25', '-t', '6', '-pix_fmt', 'yuv420p', path.join(dir, 'other.mp4'));
+  ff('-f', 'lavfi', '-i', 'testsrc=size=320x240:duration=1:rate=1', '-frames:v', '1', path.join(dir, 'pic.png')); ff('-i', path.join(dir, 'pic.png'), '-vf', 'scale=200:150', '-q:v', '8', path.join(dir, 'pic2.jpg'));
+  const files = {}; for (const n of fs.readdirSync(dir)) files['https://x.test/' + n] = fs.readFileSync(path.join(dir, n)); kit.copyrightFetch = async (url) => { if (!files[url]) throw new Error('missing'); return files[url]; };
+  const a = await mk('cc_orig'), b = await mk('cc_copy'), c2 = await mk('cc_flip'), d = await mk('cc_other'), e = await mk('cc_same');
+  const uid = (n) => db.prepare('SELECT id FROM users WHERE username=?').get(n).id; let k = 0;
+  const post = async (cl, uname, file, kind) => { const m = Number(db.prepare("INSERT INTO media(user_id,kind,path,url,mime,size,status) VALUES (?,?,?,?,?,?,'ready')").run(uid(uname), kind, 'cc/' + (++k) + file, 'https://x.test/' + file, kind === 'video' ? 'video/mp4' : (file.endsWith('png') ? 'image/png' : 'image/jpeg'), files['https://x.test/' + file].length).lastInsertRowid); const r = await cl.post('/api/posts', { body: file, media_id: m }); assert.equal(r.status, 200, JSON.stringify(r.data)); await settleCc(r.data.post.id); return r.data.post.id; };
+  const st = (id) => db.prepare('SELECT status, note FROM content_copyright WHERE post_id=?').get(id);
+  const o = await post(a, 'cc_orig', 'orig.mp4', 'video'); assert.equal(st(o).status, 'approved', 'the first upload is the original');
+  const x1 = await post(b, 'cc_copy', 'copy.mp4', 'video'); assert.equal(st(x1).status, 'copyright_detected', 're-encoded, smaller copy is detected'); assert.match(st(x1).note, new RegExp('post #' + o));
+  const x2 = await post(c2, 'cc_flip', 'flip.mp4', 'video'); assert.equal(st(x2).status, 'copyright_detected', 'mirrored copy is detected');
+  const x3 = await post(e, 'cc_same', 'orig.mp4', 'video'); assert.equal(st(x3).status, 'copyright_detected', 'identical file is detected');
+  const dd = await post(d, 'cc_other', 'other.mp4', 'video'); assert.equal(st(dd).status, 'approved', 'a different video is not flagged');
+  const x4 = await post(a, 'cc_orig', 'orig.mp4', 'video'); assert.equal(st(x4).status, 'copyright_detected', 'farming the same video again does not earn either');
+  const p1 = await post(a, 'cc_orig', 'pic.png', 'image'); assert.equal(st(p1).status, 'approved'); const p2 = await post(b, 'cc_copy', 'pic2.jpg', 'image'); assert.equal(st(p2).status, 'copyright_detected', 'resized/recompressed photo from another user is detected');
+  // flagged posts earn nothing, and re-checking while the original still exists keeps the flag
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM copyright_events WHERE actor_kind='admin'").get().n, 0);
+  const rc = await b.post(`/api/creator/posts/${x1}/dispute`, { reason: 'mine' }); assert.equal(rc.status, 200); assert.equal(rc.data.outcome, 'upheld'); assert.equal(st(x1).status, 'copyright_detected');
+  // the original is removed -> the next automatic re-check lifts the flag
+  db.prepare("UPDATE posts SET status='removed' WHERE id=?").run(o); db.prepare("UPDATE posts SET status='removed' WHERE id=?").run(x3);
+  const rc2 = await b.post(`/api/creator/posts/${x1}/dispute`, { reason: 'original is gone' }); assert.equal(rc2.status, 200, JSON.stringify(rc2.data)); assert.equal(rc2.data.outcome, 'cleared');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('admin content moderation: reason required, remove/restore/restrict, recorded + audited, restricted hidden from explore', async () => {
@@ -262,6 +269,13 @@ test('calls: signaling only between participants, honest ICE config, busy/declin
 
 test('integration checklist is honest about unimplemented features', async () => {
   const adm = adminClient(); const l = (await adm.get('/api/tc/integration-checklist')).data.items; const by = Object.fromEntries(l.map((i) => [i.key, i]));
-  for (const k of ['push', 'thumbnails', 'geo_ads', 'live', 'payouts']) assert.equal(by[k].implemented, false, k);
+  for (const k of ['thumbnails', 'geo_ads', 'live', 'payouts']) assert.equal(by[k].implemented, false, k);
   assert.equal(by.calls.implemented, true); assert.equal(by.groq.configured, false);
+});
+
+test('admin finance tab: the three requests it makes succeed together for a signed-in administrator, and fail cleanly (401) without a session', async () => {
+  const adm = adminClient(); const r = await Promise.all([adm.get('/api/tc/finance'), adm.get('/api/tc/owner/wallet'), adm.get('/api/tc/payouts')]);
+  assert.deepEqual(r.map((x) => x.status), [200, 200, 200]); assert.ok(r[0].data.marketplace && r[0].data.audit);
+  const anon = await Promise.all([new C().get('/api/tc/finance'), new C().get('/api/tc/owner/wallet'), new C().get('/api/tc/payouts')]); assert.deepEqual(anon.map((x) => x.status), [401, 401, 401]);
+  db.prepare("UPDATE sessions SET expires_at = unixepoch() - 5 WHERE kind='admin'").run(); assert.equal((await adm.get('/api/tc/finance')).status, 401, 'an idle-expired session is refused');
 });

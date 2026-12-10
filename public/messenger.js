@@ -392,7 +392,7 @@
   function showBanner() { if (!bannerEl) { bannerEl = h('div', { class: 'banner', role: 'alert' }, 'Reconnecting…'); document.body.append(bannerEl); } }
   function hideBanner() { if (bannerEl) { bannerEl.remove(); bannerEl = null; } }
   TC.notifText = (n) => {
-    if (n.message) return h('span', {}, n.message);
+    if (n.message) return h('span', {}, TC.cur ? TC.cur.localize(n.message) : n.message);
     const who = n.actor ? n.actor.username : n.username; const t = { like: 'liked your post', comment: 'commented on your post', reply: 'replied to your comment', follow: 'started following you', repost: 'reposted your post' }[n.type] || 'sent you an update';
     return h('span', {}, h('b', {}, who || 'Someone'), (n.actor && n.actor.verified) || n.verified ? TC.vtick({ verified: true }) : null, ' ' + t);
   };

@@ -37,7 +37,7 @@ self.addEventListener('fetch', (e) => {
 // Web Push: the server only ever sends a short title/body/url; nothing private is cached here.
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Tokpat', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || 'Tokpat').slice(0, 80), { body: String(d.body || '').slice(0, 200), icon: '/logo-192.png', badge: '/logo-64.png', tag: d.tag || undefined, data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/home' } }));
+  e.waitUntil((async () => { const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true }); if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return; /* the open app already shows it live */ return self.registration.showNotification(String(d.title || 'Tokpat').slice(0, 80), { body: String(d.body || '').slice(0, 200), icon: '/logo-192.png', badge: '/logo-64.png', tag: d.tag || undefined, data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/home' }, renotify: !!d.tag }); })());
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || '/home';

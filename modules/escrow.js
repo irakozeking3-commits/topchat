@@ -20,7 +20,7 @@ module.exports = (kit) => {
     if (!t) { db.prepare('INSERT OR IGNORE INTO order_trust(order_id,code,ship_by) VALUES (?,?,?)').run(o.id, String(crypto.randomInt(100000, 1000000)), now() + days('order_ship_days', 5)); t = db.prepare('SELECT * FROM order_trust WHERE order_id=?').get(o.id); }
     return t;
   }
-  const feeOf = (o) => Math.floor(o.total_rwf * settingNum('marketplace_fee_percent', 0) / 100);
+  const feeOf = (o) => Math.floor(o.total_rwf * settingNum('marketplace_fee_percent', 3) / 100);
 
   // ---------- release the escrow to the seller ----------
   function release(o0, how) {

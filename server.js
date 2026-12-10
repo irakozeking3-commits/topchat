@@ -136,11 +136,12 @@ function notify(userId, actorId, type, postId) {
   if (!prefs?.quiet_mode) {
     const actor = db.prepare('SELECT username, full_name FROM users WHERE id=?').get(actorId);
     push(userId, 'notification', { id: Number(r.lastInsertRowid), type, post_id: postId ?? null, actor });
+    if (kit.webpush) { const who = actor ? (actor.full_name || actor.username) : 'Someone'; const T = { like: 'liked your post', comment: 'commented on your post', reply: 'replied to your comment', follow: 'started following you', mention: 'mentioned you', share: 'shared your post', repost: 'reposted your post', follow_request: 'requested to follow you', story_like: 'liked your story', story_reply: 'replied to your story' }; kit.webpush.notify(userId, { title: 'Tokpat', body: who + ' ' + (T[type] || 'sent you a notification'), url: postId ? '/post/' + postId : (type.startsWith('follow') && actor ? '/u/' + actor.username : '/notifications'), tag: 'n-' + type + '-' + (postId || 0) }); }
   }
 }
 function notifySystem(userId, type, message, url) {
   const r = db.prepare('INSERT INTO notifications(user_id,type,message,url) VALUES (?,?,?,?)').run(userId, type, String(message).slice(0, 200), url || null);
-  if (!getPrefs(userId).quiet_mode) push(userId, 'notification', { id: Number(r.lastInsertRowid), type, message: String(message).slice(0, 200), url: url || null, post_id: null, actor: null });
+  if (!getPrefs(userId).quiet_mode) { push(userId, 'notification', { id: Number(r.lastInsertRowid), type, message: String(message).slice(0, 200), url: url || null, post_id: null, actor: null }); if (kit.webpush) kit.webpush.notify(userId, { title: 'Tokpat', body: String(message).slice(0, 160), url: url || '/notifications', tag: 's-' + type }); }
 }
 function getPrefs(userId) {
   let p = db.prepare('SELECT * FROM user_preferences WHERE user_id=?').get(userId);
@@ -705,7 +706,7 @@ function sendMessageToUser(from, toId, body, attachment) {
 kit.features = {}; kit.integrations = {};
 Object.assign(kit, { RESERVED_HAS: (n) => RESERVED.has(String(n).toLowerCase()), streams, SEC_HEADERS, route, db, A, HttpError, bad, forbidden, notFound, clip, int, now, notify, notifySystem, push, isOnline, getVisiblePost, shapePost, follows, isBlockedEitherWay, findUser,
   publicUser, setting, settingNum, sendMessageToUser, POST_SELECT, VISIBLE, SECURE, ipOf, getPrefs, readyMedia: null, deleteMedia: () => {}, productCard: () => { throw bad('Marketplace is unavailable.'); }, payables: {} });
-for (const m of ['storage', 'stories', 'ai', 'payments', 'payments2', 'market', 'escrow', 'ads', 'wallet', 'finance', 'payouts', 'accounts', 'adminsetup', 'messaging', 'social2', 'appearance','communities','adminx','public','identity','verified','copyright','analytics','calls','extras','follows','i18n']) require('./modules/' + m)(kit);
+for (const m of ['storage', 'stories', 'ai', 'payments', 'payments2', 'market', 'escrow', 'ads', 'wallet', 'finance', 'payouts', 'push', 'currency', 'accounts', 'adminsetup', 'messaging', 'social2', 'appearance','communities','adminx','public','identity','verified','copyright','analytics','calls','extras','follows','i18n']) require('./modules/' + m)(kit);
 
 // ---------- bootstrap owner account (no default credentials, ever) ----------
 function bootstrapAdmin() {

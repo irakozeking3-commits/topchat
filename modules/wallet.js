@@ -36,7 +36,7 @@ module.exports = (kit) => {
   route('GET', '/api/wallet', (c) => {
     const uid = c.user.id;
     return { balance_rwf: balanceOf(uid), monetized: isMonetized(uid), has_shop: hasShop(uid), can_withdraw: (isMonetized(uid) || hasShop(uid) || kit.hasRefundCredit(uid)),
-      min_withdrawal_rwf: settingNum('min_withdrawal_rwf', 5000), tip_fee_percent: settingNum('tip_fee_percent', 0), marketplace_fee_percent: settingNum('marketplace_fee_percent', 0),
+      min_withdrawal_rwf: settingNum('min_withdrawal_rwf', 5000), tip_fee_percent: settingNum('tip_fee_percent', 0), marketplace_fee_percent: settingNum('marketplace_fee_percent', 3),
       ledger: db.prepare('SELECT id, kind, amount_rwf, ref, note, created_at FROM wallet_ledger WHERE user_id=? ORDER BY id DESC LIMIT 60').all(uid),
       withdrawals: db.prepare('SELECT id, amount_rwf, provider, status, reference, note, created_at, processed_at FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 30').all(uid), ...kit.walletPayoutInfo(uid) };
   });

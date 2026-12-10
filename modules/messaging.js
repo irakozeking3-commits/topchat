@@ -224,6 +224,18 @@ module.exports = (kit) => {
       push(sender, 'delivered', { conversation_id: convId, user_id: m.user_id, last_delivered_message_id: msgId });
     }
   }
+  function pushMessage(convId, from, msg) { // Web Push to every device of each recipient who has not muted this chat
+    if (!kit.webpush || msg.system) return;
+    try {
+      const conv = db.prepare('SELECT is_group, title FROM conversations WHERE id=?').get(convId) || {};
+      const text = msg.body ? String(msg.body).slice(0, 100) : (msg.attachment ? 'Sent an attachment' : 'New message'); const who = from.full_name || from.username;
+      for (const m of db.prepare('SELECT user_id, muted_until FROM conversation_participants WHERE conversation_id=? AND user_id<>?').all(convId, from.id)) {
+        if (m.muted_until && (m.muted_until === -1 || m.muted_until > Date.now() / 1000)) continue;
+        const q = db.prepare('SELECT quiet_mode FROM user_preferences WHERE user_id=?').get(m.user_id); if (q && q.quiet_mode) continue;
+        kit.webpush.notify(m.user_id, { title: conv.is_group && conv.title ? conv.title : who, body: conv.is_group ? who + ': ' + text : text, url: '/messages/' + convId, tag: 'm-' + convId, urgent: true });
+      }
+    } catch (e) { console.error('push (message) failed:', e.message); }
+  }
   function insertMessage(from, convId, { body, attachment, reply, clientId, forwarded }) {
     const r = db.prepare('INSERT INTO messages(conversation_id,sender_id,body,reply_to_id,client_id,attachment,forwarded) VALUES (?,?,?,?,?,?,?)').run(convId, from.id, body, reply || null, clientId || null, attachment ? JSON.stringify(attachment) : null, forwarded ? 1 : 0);
     const mid = Number(r.lastInsertRowid);
@@ -234,6 +246,7 @@ module.exports = (kit) => {
     const payload = { message: msg, from: { username: from.username, full_name: from.full_name } };
     toAll(convId, 'message', payload);
     deliverTo(convId, mid, from.id);
+    pushMessage(convId, from, msg);
     return msg;
   }
   function checkCanSend(user, convId) {

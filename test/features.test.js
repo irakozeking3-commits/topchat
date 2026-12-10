@@ -167,7 +167,7 @@ test('orders: request → accept → MTN pay (pending→success verified by serv
   assert.equal((await seller.post(`/api/market/orders/${orderId}/ship`, { note: 'moto' })).status, 200);
   assert.equal((await seller.post(`/api/market/orders/${orderId}/confirm`)).status, 403);
   assert.equal((await buyer.post(`/api/market/orders/${orderId}/confirm`)).status, 200);
-  assert.equal((await seller.get('/api/wallet')).data.balance_rwf, 100000, 'seller wallet credited once');
+  assert.equal((await seller.get('/api/wallet')).data.balance_rwf, 97000, 'seller wallet credited once, minus the 3% platform commission');
   assert.equal((await buyer.post(`/api/market/products/${prod.id}/reviews`, { order_id: orderId, rating: 5, body: 'great' })).status, 200);
   assert.equal((await buyer.post(`/api/market/products/${prod.id}/reviews`, { order_id: orderId, rating: 4 })).status, 409, 'one review per purchase');
   assert.equal((await signup('rando').then((c) => c.post(`/api/market/products/${prod.id}/reviews`, { order_id: orderId, rating: 1 }))).status, 403, 'only verified buyers review');
@@ -275,7 +275,7 @@ test('marketplace trust: escrow, delivery code, auto-release, auto-refund, autom
     const id = (await buyer.post('/api/market/checkout', { shop_id: g.shop.id, address: 'addr', phone: '0788123456' })).data.order.id; await seller.post(`/api/market/orders/${id}/accept`);
     const p = await pay(buyer, 'order', id, 'mtn', '0788123456'); stub.mtn[p.id] = 'SUCCESSFUL'; assert.equal((await settle(buyer, p.id)).status, 'success'); return id;
   };
-  const stockNow = () => db.prepare('SELECT stock FROM products WHERE id=?').get(prod.id).stock; const price = db.prepare('SELECT price_rwf n FROM products WHERE id=?').get(prod.id).n;
+  const stockNow = () => db.prepare('SELECT stock FROM products WHERE id=?').get(prod.id).stock; const FEE = 3; const price = db.prepare('SELECT price_rwf n FROM products WHERE id=?').get(prod.id).n; const net = price - Math.floor(price * FEE / 100); assert.equal(Number(db.prepare("SELECT value FROM platform_settings WHERE key='marketplace_fee_percent'").get().value), 3, 'default commission is 3%');
   // A) seller never ships -> automatic cancellation and refund into the buyer's wallet
   let b0 = await bal(buyer), s0 = await bal(seller); const a = await mkPaid(); const stock0 = stockNow();
   const ob = (await buyer.get('/api/market/orders/' + a)).data.order; assert.match(ob.escrow.code, /^\d{6}$/, 'buyer sees the delivery code'); assert.equal((await seller.get('/api/market/orders/' + a)).data.order.escrow.code, undefined, 'seller never sees the code');
@@ -287,11 +287,12 @@ test('marketplace trust: escrow, delivery code, auto-release, auto-refund, autom
   const b = await mkPaid(); await seller.post(`/api/market/orders/${b}/ship`, { note: 'moto' }); s0 = await bal(seller);
   kit.escrow.sweep(); assert.equal((await buyer.get('/api/market/orders/' + b)).data.order.status, 'shipped', 'not released before the deadline');
   db.prepare('UPDATE order_trust SET auto_release_at=1 WHERE order_id=?').run(b); kit.escrow.sweep(); kit.escrow.sweep();
-  assert.equal((await buyer.get('/api/market/orders/' + b)).data.order.status, 'delivered'); assert.equal(await bal(seller), s0 + price, 'seller paid exactly once');
+  assert.equal((await buyer.get('/api/market/orders/' + b)).data.order.status, 'delivered'); assert.equal(await bal(seller), s0 + net, 'seller paid exactly once');
   // C) delivery code: seller paid at handover without waiting for the buyer
   const cOrder = await mkPaid(); s0 = await bal(seller); const code = (await buyer.get('/api/market/orders/' + cOrder)).data.order.escrow.code;
   assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code: '000000' })).status, 400); assert.equal((await buyer.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 403, 'only the seller can enter the code');
-  assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 200); assert.equal(await bal(seller), s0 + price); assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 400, 'cannot be completed twice');
+  assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 200); assert.equal(await bal(seller), s0 + net, 'seller receives the price minus 3%');
+  assert.equal(Number(db.prepare("SELECT COALESCE(SUM(-e.amount_u),0) n FROM fin_entries e JOIN fin_txns t ON t.id=e.txn_id WHERE t.ref=? AND e.account='ext:in'").get('rev:mfee:' + cOrder).n), Math.floor(price * FEE / 100) * 1000000, 'the 3% commission is booked to the owners automatically'); assert.equal((await seller.post(`/api/market/orders/${cOrder}/complete`, { code })).status, 400, 'cannot be completed twice');
   // D) buyer reports a problem: auto-release stops; no seller reply -> refund
   const d = await mkPaid(); await seller.post(`/api/market/orders/${d}/ship`, { note: 'moto' }); s0 = await bal(seller); b0 = await bal(buyer);
   assert.equal((await buyer.post(`/api/market/orders/${d}/dispute`, { reason: 'nonsense' })).status, 400); assert.equal((await seller.post(`/api/market/orders/${d}/dispute`, { reason: 'not_received' })).status, 403);
@@ -323,4 +324,49 @@ test('boost, extra backgrounds, product country/place filters', async () => {
   const f1 = await b.get('/api/market/products?country=Kenya'); assert.ok(f1.data.products.some((x) => x.title === 'Kenya mug'));
   const f2 = await b.get('/api/market/products?place=Westlands'); assert.ok(f2.data.products.some((x) => x.title === 'Kenya mug'));
   const f3 = await b.get('/api/market/products?country=Uganda'); assert.ok(!f3.data.products.some((x) => x.title === 'Kenya mug'));
+});
+
+test('web push: VAPID + RFC 8291 encryption round trip, subscribe, message and notification delivered to a mock push service', async () => {
+  const wp = require('../lib/webpush'); const crypto = require('node:crypto'); const http = require('node:http');
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys(); const auth = crypto.randomBytes(16).toString('base64url');
+  const enc = wp.encrypt(Buffer.from('héllo push'), ua.getPublicKey().toString('base64url'), auth);
+  assert.equal(wp.decrypt(enc, ua.getPrivateKey().toString('base64url'), ua.getPublicKey().toString('base64url'), auth).toString(), 'héllo push');
+  const got = []; const srv = http.createServer((req, res) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => { got.push({ h: req.headers, body: Buffer.concat(ch) }); res.statusCode = 201; res.end(); }); });
+  // the push endpoint must be https in production; for this test call the sender against the mock directly and the server hook with an http mock via fetch override
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
+  const v = wp.generateVapidKeys(); const sub = { endpoint: `http://127.0.0.1:${port}/x`, p256dh: ua.getPublicKey().toString('base64url'), auth };
+  const r = await wp.send(sub, JSON.stringify({ title: 'T', body: 'B' }), { pub: v.publicKey, priv: v.privateKey, subject: 'mailto:a@b.co' });
+  assert.equal(r.ok, true); assert.match(got[0].h.authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/); assert.equal(got[0].h['content-encoding'], 'aes128gcm');
+  assert.equal(JSON.parse(wp.decrypt(got[0].body, ua.getPrivateKey().toString('base64url'), sub.p256dh, auth)).title, 'T');
+  // JWT signature verifies with the public key
+  const [hd, cl, sg] = got[0].h.authorization.slice(8, got[0].h.authorization.indexOf(',')).split('.'); const pub = Buffer.from(v.publicKey, 'base64url');
+  const key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') }, format: 'jwk' });
+  assert.equal(crypto.verify('sha256', Buffer.from(hd + '.' + cl), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sg, 'base64url')), true);
+  // server integration: configured keys, subscribe route validation, message + notification trigger a send
+  process.env.VAPID_PUBLIC_KEY = v.publicKey; process.env.VAPID_PRIVATE_KEY = v.privateKey;
+  const a = await signup('push_a'); const b = await signup('push_b');
+  assert.equal((await b.get('/api/push/key')).data.key, v.publicKey);
+  assert.equal((await b.post('/api/push/subscribe', { subscription: { endpoint: 'http://insecure', keys: { p256dh: sub.p256dh, auth } } })).status, 400, 'https endpoints only');
+  assert.equal((await b.post('/api/push/subscribe', { subscription: { endpoint: `https://push.example/${port}`, keys: { p256dh: sub.p256dh, auth } } })).status, 200);
+  const db = require('../server').db || require('../lib/db'); const n = db.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n; assert.ok(n >= 1);
+  const calls = []; const kit = require('../server').kit; const orig = kit.webpush.notify; kit.webpush.notify = (uid, p) => calls.push([uid, p]);
+  const bu = (await b.get('/api/me')).data.user || (await b.get('/api/me')).data; const conv = await a.post('/api/conversations', { username: bu.username }); assert.equal(conv.status, 200, JSON.stringify(conv.data)); const cid = conv.data.conversation.id;
+  const sm = await a.post(`/api/conversations/${cid}/messages`, { body: 'hello b' }); assert.equal(sm.status, 200, JSON.stringify(sm.data));
+  assert.ok(calls.some(([uid, p]) => uid === bu.id && p.body === 'hello b' && p.url === '/messages/' + cid), 'message push for the recipient only');
+  assert.ok(!calls.some(([uid]) => uid !== bu.id), 'sender gets no push');
+  await a.post(`/api/users/${bu.username}/follow`); assert.ok(calls.some(([uid, p]) => uid === bu.id && /following you/.test(p.body)), 'follow notification push');
+  kit.webpush.notify = orig; srv.close(); delete process.env.VAPID_PUBLIC_KEY; delete process.env.VAPID_PRIVATE_KEY;
+});
+
+test('currency: list, per-user choice persisted, rates table consistent with RWF base', async () => {
+  const a = await signup('cur_a'); const g = await new (a.constructor)().get('/api/currency');
+  assert.equal(g.status, 200); assert.equal(g.data.base, 'RWF'); assert.equal(g.data.mine, 'RWF');
+  const codes = g.data.currencies.map((c) => c.code); for (const c of ['RWF', 'USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'NGN', 'ZAR', 'INR', 'CNY', 'JPY', 'AED', 'BRL', 'CAD']) assert.ok(codes.includes(c), c);
+  assert.ok(codes.length >= 40, 'many popular currencies'); assert.equal(g.data.currencies.find((c) => c.code === 'RWF').per_rwf, 1);
+  const usd = g.data.currencies.find((c) => c.code === 'USD'); assert.ok(usd.per_rwf > 0 && usd.per_rwf < 0.01, 'USD per RWF is a small positive number');
+  assert.equal((await a.req('PUT', '/api/me/currency', { currency: 'XXX' })).status, 400, 'unknown currency rejected');
+  const p = await a.req('PUT', '/api/me/currency', { currency: 'kes' }); assert.equal(p.status, 200, JSON.stringify(p.data)); assert.equal(p.data.mine, 'KES');
+  assert.equal((await a.get('/api/currency')).data.mine, 'KES', 'choice is stored on the account');
+  const b = await signup('cur_b'); assert.equal((await b.get('/api/currency')).data.mine, 'RWF', 'other accounts are unaffected');
+  assert.equal((await new (a.constructor)().req('PUT', '/api/me/currency', { currency: 'USD' })).status, 401, 'sign-in required to save');
 });
