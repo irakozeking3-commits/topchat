@@ -447,3 +447,71 @@ body:has(.auth-lang) #lang-fab{display:none}
 .pmedia-count{position:absolute;top:10px;right:10px;z-index:3;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;line-height:1.3}
 @media(hover:none){.pmedia-nav{display:none}}
 .mk-topcats{display:flex;gap:8px;overflow-x:auto;position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:8px 0;margin:0 0 6px;-webkit-overflow-scrolling:touch}.mk-topcats .mk-chip{flex:0 0 auto;white-space:nowrap}.mk-buy{margin:6px 0 2px;width:100%}
+
+
+/* ---- v1.10.1 responsive layout correction: 100% zoom, all viewport sizes ---- */
+html{width:100%;max-width:100%;overflow-x:hidden}
+body,#app,.shell,.main{min-width:0;max-width:100%}
+.main{width:calc(100% - var(--side-w-c));}
+.content{width:min(100%,560px);max-width:560px;margin-inline:auto;padding-inline:clamp(12px,2vw,20px)}
+.content.wide{width:min(100%,1120px);max-width:1120px}
+.content.has-sg{min-width:0}
+.content>*{min-width:0;max-width:100%}
+.post,.card,.panel,.profile-hd,.pagehead{min-width:0;max-width:100%}
+img,video,iframe,canvas{max-width:100%}
+.post.v2 .pmedia img,.post.v2 .pmedia video{max-width:100%;height:auto;max-height:min(76dvh,760px);object-fit:contain}
+.post.v2 .pmedia{min-width:0;max-width:100%}
+
+/* Keep the complete sidebar reachable; its profile/settings items must never be clipped. */
+.side{height:100dvh;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+.side .sidelist{flex:1 0 auto;min-height:0;overflow-x:hidden;overflow-y:visible}
+.side .spacer{flex:1 0 12px}
+.side .navitem{flex:none}
+.shell.open .side{width:min(var(--side-w),82vw)}
+.shell.open .side .sidelist{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+
+/* Reels: keep the video in the visual center and reserve space for action controls. */
+.reels-wrap{width:min(100%,900px);max-width:900px;margin-inline:auto;padding-inline:clamp(8px,1.5vw,20px)}
+.reels{width:100%;min-width:0}
+.reel{width:100%;min-width:0;display:flex;align-items:center;justify-content:center}
+.reel-box{height:min(100%,calc(100dvh - 150px));max-height:calc(100dvh - 150px);aspect-ratio:9/16;width:auto;max-width:calc(100vw - 150px);flex:0 1 auto}
+.reel-box video{width:100%;height:100%;object-fit:contain}
+.reel .rl-side{flex:none}
+.reels-nav{right:clamp(8px,2vw,24px)}
+/* The floating messenger stays outside the centered reel column on wide screens. */
+body:has(.reels-wrap) .launcher{right:max(12px,calc((100vw - 1120px)/2));bottom:max(14px,env(safe-area-inset-bottom));z-index:45}
+body:has(.reels-wrap) .mpanel{right:12px;bottom:76px}
+
+/* The layout used at 90% zoom is retained at normal zoom by avoiding breakpoint cliffs. */
+@media (min-width:861px){
+  .main{min-width:0}
+  .content:not(.wide){width:min(100%,560px);max-width:560px}
+  .content.wide{width:min(100%,1120px);max-width:1120px}
+  .shell.open .main{min-width:0}
+}
+@media (max-width:1100px){
+  .content.has-sg>.sg-panel{display:none!important}
+  body:has(.sg-panel) .main{margin-right:0!important}
+}
+@media (max-width:860px){
+  .main{width:100%;margin-left:0}
+  .content,.content.wide{width:100%;max-width:100%;padding-inline:clamp(10px,3vw,16px)}
+  .side{display:none}
+  .reels-wrap{width:100%;max-width:560px;padding-inline:8px}
+  .reel{height:calc(100dvh - 190px);min-height:320px}
+  .reel-box{height:100%;max-height:100%;max-width:calc(100vw - 72px)}
+  body:has(.reels-wrap) .launcher{right:10px;bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media (max-width:520px){
+  .content,.content.wide{padding-inline:10px}
+  .post.v2 .pmedia img,.post.v2 .pmedia video{max-height:64dvh}
+  .reels-wrap{padding-inline:0}
+  .reel{border-radius:0}
+  .reel-box{max-width:calc(100vw - 64px)}
+  body:has(.reels-wrap) .launcher{right:8px;bottom:calc(72px + env(safe-area-inset-bottom))}
+}
+@media (max-height:720px) and (min-width:861px){
+  .sidehead{min-height:44px;padding-block:4px}
+  .navitem{min-height:34px;padding-block:5px}
+  .reel-box{height:calc(100dvh - 110px);max-height:calc(100dvh - 110px)}
+}

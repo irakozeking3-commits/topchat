@@ -76,7 +76,7 @@
   page(/^\/$/, { title: '' }, (root) => {
     root.append(h('div', { class: 'hero' }, h('div', { class: 'brand' }, logo(44), h('span', {}, 'Tokpat')),
       h('h1', {}, 'Share. Chat. ', h('span', { class: 'grad' }, 'Connect.')),
-      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, 'A fast, private-by-design social app with a feed, profiles and live messaging that follows you across every page.'),
+      h('p', { class: 'muted', style: 'max-width:46ch;font-size:17px' }, ''),
       h('div', { class: 'row' }, TC.link('/signup', { class: 'btn primary' }, 'Create account'), TC.link('/login', { class: 'btn' }, 'Log in')),
       h('p', { class: 'small muted' }, TC.legalLinks && TC.legalLinks())));
   });
