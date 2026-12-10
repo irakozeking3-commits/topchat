@@ -474,10 +474,11 @@ body:has(.auth-lang) #lang-fab{display:none}
 /* Reels-only spacing: reserve the floating messenger's right-side area without shrinking the video. */
 @media (min-width: 900px) {
   body.on-reels .reels-wrap {
-    width: min(820px, calc(100% - 170px));
+    /* sits next to the sidebar (not centred) so the floating messenger panel (right 20px + 360px wide) never covers any part of a reel */
+    width: min(820px, max(560px, calc(100% - 410px)));
     max-width: none;
-    margin-left: auto;
-    margin-right: 170px;
+    margin-left: 24px;
+    margin-right: auto;
     padding-right: 0;
   }
   body.on-reels .reel {

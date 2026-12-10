@@ -771,8 +771,8 @@ const mediaBox = postItems.length
     }
     // double-click / double-tap on a video opens it in Reels (images keep their own double-tap behaviour)
     if (mediaBox && mediaBox.addEventListener) {
-      let lastTap = 0; const toReels = (e) => { const v = e.target && e.target.closest ? e.target.closest('video') : null; if (!v) return false; e.preventDefault(); if (TC.stopWatchedVideo) TC.stopWatchedVideo(); TC.nav('/reels?start=' + p.id); return true; };
-      mediaBox.addEventListener('dblclick', toReels);
+      let lastTap = 0; const toReels = (e) => { const v = e.target && e.target.closest ? e.target.closest('video') : null; if (!v) return false; e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); /* never let the browser's own double-click-to-fullscreen run */ try { const fs = document.fullscreenElement || document.webkitFullscreenElement; if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* ignore */ } if (TC.stopWatchedVideo) TC.stopWatchedVideo(); TC.nav('/reels?start=' + p.id); return true; };
+      mediaBox.addEventListener('dblclick', toReels, true); // capture phase: runs before the video's built-in handler
       mediaBox.addEventListener('touchend', (e) => { const t = Date.now(); if (t - lastTap < 320) { lastTap = 0; toReels(e); } else lastTap = t; }, { passive: false });
     }
     // Instagram-style frame: the container takes the shape of the first photo/video (kept between 4:5 portrait and 1.91:1 landscape)
