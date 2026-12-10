@@ -11,7 +11,7 @@
   function followBtn(u, onChange) {
     const b = h('button', { class: 'btn sm' + (u.is_following ? '' : ' primary'), type: 'button' }, stateLabel(u)); let busy = false;
     const paint = () => { b.textContent = stateLabel(u); b.classList.toggle('primary', !u.is_following); };
-    const run = async (was) => { if (busy) return; busy = true; b.disabled = true; try { await (was ? TC.api.del : TC.api.post)('/api/users/' + encodeURIComponent(u.username) + '/follow'); u.is_following = !was; paint(); if (onChange) onChange(u); } catch (e) { TC.toast(e.message); } busy = false; b.disabled = false; };
+    const run = async (was) => { if (busy) return; busy = true; try { await (was ? TC.api.del : TC.api.post)('/api/users/' + encodeURIComponent(u.username) + '/follow'); u.is_following = !was; paint(); if (onChange) onChange(u); } catch (e) { TC.toast(e.message); } busy = false; };
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (u.is_following) TC.confirmUnfollow(u, () => run(true)); else run(false); };
     return b;
   }

@@ -454,7 +454,7 @@
 
   // ---------- comments (shared by side panel and inline box) ----------
   function commentsView(p, onCount) {
-    const list = h('div', { class: 'cmt-list' }, skeleton(1));
+    const list = h('div', { class: 'cmt-list' });
 
     const input = h('input', {
       class: 'input',
@@ -733,7 +733,7 @@
         node = TC.mediaNode(media, { alt: p.body || 'Post media', controls: item.kind === 'video', loop: false, muted: item.kind === 'video' ? !TC.mediaSound.get() : undefined });
         if (item.kind === 'video') {
           const video = node.matches && node.matches('video') ? node : node.querySelector('video');
-          if (video) { video.muted = !TC.mediaSound.get(); TC.watchVideo(video, 0.5); }
+          if (video) { video.muted = !TC.mediaSound.get(); video.setAttribute('controlsList', 'nofullscreen'); TC.watchVideo(video, 0.5); }
         }
       }
       slideStage.replaceChildren(node);
@@ -773,6 +773,10 @@ const mediaBox = postItems.length
     if (mediaBox && mediaBox.addEventListener) {
       let lastTap = 0; const toReels = (e) => { const v = e.target && e.target.closest ? e.target.closest('video') : null; if (!v) return false; e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); /* never let the browser's own double-click-to-fullscreen run */ try { const fs = document.fullscreenElement || document.webkitFullscreenElement; if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* ignore */ } if (TC.stopWatchedVideo) TC.stopWatchedVideo(); TC.nav('/reels?start=' + p.id); return true; };
       mediaBox.addEventListener('dblclick', toReels, true); // capture phase: runs before the video's built-in handler
+      // safety net: if a browser still starts its own fullscreen on a feed video, leave it at once and open Reels instead
+      const leaveFs = (e) => { const fs = document.fullscreenElement || document.webkitFullscreenElement; const v = (fs && mediaBox.contains(fs)) ? (fs.matches && fs.matches('video') ? fs : fs.querySelector && fs.querySelector('video')) : (e && e.target && e.target.matches && e.target.matches('video') ? e.target : null); if (!v) return; try { if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else if (v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch { /* ignore */ } if (TC.stopWatchedVideo) TC.stopWatchedVideo(); TC.nav('/reels?start=' + p.id); };
+      ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => mediaBox.addEventListener(ev, () => { if (document.fullscreenElement || document.webkitFullscreenElement) leaveFs(); }));
+      mediaBox.addEventListener('webkitbeginfullscreen', leaveFs, true);
       mediaBox.addEventListener('touchend', (e) => { const t = Date.now(); if (t - lastTap < 320) { lastTap = 0; toReels(e); } else lastTap = t; }, { passive: false });
     }
     // Instagram-style frame: the container takes the shape of the first photo/video (kept between 4:5 portrait and 1.91:1 landscape)

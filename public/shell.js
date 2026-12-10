@@ -6,6 +6,7 @@
 
   function logout(after) {
     const dest = typeof after === 'string' && after.startsWith('/') ? after : '/';
+    TC.pauseAllMedia && TC.pauseAllMedia();
     TC.busy.show('Signing you out…', { max: 8000 });
     TC.api.post('/api/auth/logout').catch(() => {}).finally(() => {
       try { for (const k of Object.keys(localStorage)) if (k !== 'tc_theme' && k !== 'tc_accounts') localStorage.removeItem(k); sessionStorage.clear(); } catch {}

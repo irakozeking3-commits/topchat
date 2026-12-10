@@ -126,7 +126,13 @@
     let data = {}; try { data = await r.json(); } catch { /* empty */ }
     if (!r.ok) {
       const e = new Error((TC.cur ? TC.cur.localize(data.error) : data.error) || 'Request failed (' + r.status + ')'); e.status = r.status; e.data = data;
-      if (r.status === 401 && data.code === 'session' && TC.state.me && !url.startsWith('/api/tc/') && !url.startsWith('/api/auth/')) { TC.state.me = null; nav('/login', true); }
+      if (r.status === 401 && data.code === 'session' && TC.state.me && !url.startsWith('/api/tc/') && !url.startsWith('/api/auth/')) {
+        // One failed request must never sign the user out: ask the server whether the session is really gone (admin-only routes, a cookie that was
+        // just renewed, or a request racing a login all return 401 while the user session is perfectly valid).
+        let gone = false;
+        try { const chk = await fetch('/api/me', { credentials: 'same-origin', headers: { 'X-Requested-With': 'topchat' } }); if (chk.ok) { const j = await chk.json(); gone = !j.user; } } catch { gone = false; }
+        if (gone && TC.state.me) { TC.state.me = null; nav('/login', true); }
+      }
       throw e;
     }
     return data;
@@ -152,6 +158,29 @@
   }
   Object.assign(TC, { h, icon, logo, avatar, ago, skeleton, empty, toast, modal });
 
+  // ---------- media: one thing plays at a time, and nothing keeps playing after the page changes or the user logs out ----------
+  const playing = new Set();
+  const nativePlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    const el = this;
+    if (!el.srcObject) { // live call streams are left alone
+      playing.forEach((o) => { if (o !== el) { try { o.pause(); } catch { /* ignore */ } } });
+      if (!playing.has(el)) {
+        playing.add(el);
+        const drop = () => { if (el.paused || el.ended) playing.delete(el); };
+        el.addEventListener('pause', drop); el.addEventListener('ended', drop);
+      }
+    }
+    return nativePlay.apply(el, arguments);
+  };
+  TC.pauseAllMedia = () => {
+    playing.forEach((o) => { try { o.pause(); } catch { /* ignore */ } });
+    playing.clear();
+    document.querySelectorAll('video,audio').forEach((o) => { if (!o.srcObject) { try { o.pause(); } catch { /* ignore */ } } });
+    try { const fs = document.fullscreenElement || document.webkitFullscreenElement; if (fs) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* ignore */ }
+  };
+  window.addEventListener('pagehide', () => { TC.pauseAllMedia(); });
+
   // ---------- router ----------
   let current = null;
   function nav(path, replace) {
@@ -171,6 +200,7 @@
   async function render() {
     setTimeout(() => document.dispatchEvent(new Event('tc:navigated')), 0);
     const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
+    TC.pauseAllMedia(); // the page is changing: stop every video / sound from the previous one
     const prev = current; if (prev && prev.cleanup) { try { prev.cleanup(); } catch { /* ignore */ } }
     const token = (current = {});
     window.scrollTo(0, 0);

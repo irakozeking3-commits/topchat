@@ -30,7 +30,7 @@
   const nativeFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || ''; if (!url.startsWith('/api/') || quiet.test(url)) return nativeFetch(input, init);
-    active++; clearTimeout(showT); if (!visible) showT = setTimeout(start, 250);
+    active++; /* only page changes show the loading line; like / follow / comment / repost etc. stay silent */
     const fin = () => { active = Math.max(0, active - 1); if (!active && !navPending) done(); };
     const ac = !(init && init.signal) ? new AbortController() : null; const to = ac ? setTimeout(() => ac.abort(), 45000) : 0;
     return nativeFetch(input, ac ? { ...(init || {}), signal: ac.signal } : init).then((r) => { clearTimeout(to); fin(); return r; }, (e) => { clearTimeout(to); fin(); throw (e && e.name === 'AbortError' ? new Error('The request timed out. Check your connection and try again.') : e); });

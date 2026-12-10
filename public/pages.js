@@ -30,7 +30,7 @@
     let loaded = false;
     const toggleComments = async () => {
       cmtBox.hidden = !cmtBox.hidden; if (cmtBox.hidden || loaded) return; loaded = true;
-      const list = h('div', {}, skeleton(1)); const input = h('input', { class: 'input', placeholder: 'Add a comment…', maxlength: 1000, 'aria-label': 'Add a comment',
+      const list = h('div', {}); const input = h('input', { class: 'input', placeholder: 'Add a comment…', maxlength: 1000, 'aria-label': 'Add a comment',
         onkeydown: (e) => { if (e.key === 'Enter') send(); } });
       const send = async () => {
         const body = input.value.trim(); if (!body) return;
