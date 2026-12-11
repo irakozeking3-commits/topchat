@@ -48,7 +48,7 @@
   const slotOf = (placement) => (window.TCAdSlots && window.TCAdSlots[placement === 'feed' ? 'posts' : placement]) || null;
   const loadSlotScripts = () => { for (const k of ['posts', 'reels', 'stories']) { const sc = window.TCAdSlots && window.TCAdSlots[k]; if (!sc || sc.enabled === false) continue;
     for (const x of sc.scripts || []) { try { const o = typeof x === 'string' ? { src: x } : x; if (!o.src || document.querySelector(`script[src="${o.src}"]`)) continue; const el = document.createElement('script'); el.async = true; el.src = o.src; for (const [n, v] of Object.entries(o.attrs || {})) el.setAttribute(n, v); document.head.appendChild(el); } catch { /* a bad script entry never breaks the app */ } } } };
-  if (document.readyState === 'complete') loadSlotScripts(); else addEventListener('load', loadSlotScripts, { once: true });
+  if (typeof addEventListener === 'function') { if (document.readyState === 'complete') loadSlotScripts(); else addEventListener('load', loadSlotScripts, { once: true }); }
   TC.externalAd = async (placement) => {
     const base = A(); if (!base || base.enabled === false) return null;
     const sc = slotOf(placement); if (sc && sc.enabled === false) return null;

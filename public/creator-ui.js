@@ -1,17 +1,22 @@
 /* Creator dashboard (copyright status, eligible vs excluded views/likes/revenue, disputes) and view tracking for monetization. */
 (() => {
   const TC = window.TC; const { h } = TC; const num = (n) => TC.fmt.num(n);
-  // count a view once the post has been mostly visible (5 s for video, 1.5 s otherwise) (server de-duplicates per viewer/day and ignores the author)
+  // count a view the moment the post is mostly visible (server de-duplicates per viewer/day and ignores the author)
   const seen = new Set();
   TC.trackView = (post, el) => {
     if (!('IntersectionObserver' in window) || !post || (TC.state.me && post.author && post.author.id === TC.state.me.id) || seen.has(post.id)) return; let t = 0;
-    // started when the post is mostly visible; counted after 5 s of staying visible for video posts, 1.5 s for the others
-    const isVideo = (post.items || []).some((x) => x.kind === 'video') || (post.media && post.media.kind === 'video'); const need = isVideo ? 5000 : 1500; let started = false;
-    const io = new IntersectionObserver((es) => { for (const e of es) { clearTimeout(t);
-      if (e.isIntersecting && e.intersectionRatio >= 0.6) {
-        if (!started) { started = true; TC.api.post(`/api/posts/${post.id}/view`, { phase: 'start' }).catch(() => { started = false; }); }
-        t = setTimeout(() => { if (seen.has(post.id)) return; seen.add(post.id); io.disconnect(); TC.api.post(`/api/posts/${post.id}/view`, { phase: 'count' }).then((r) => { if (r && r.counted) { post.views = (post.views || 0) + 1; const v = el.querySelector('.post-views'); if (v) { v.style.display = ''; v.textContent = TC.fmt.num(post.views) + ' view' + (post.views === 1 ? '' : 's'); } } }).catch(() => {}); }, need + 300);
-      } } }, { threshold: [0.6] }); io.observe(el);
+    // counted immediately, the moment the post / reel is mostly on screen (once per viewer, post and day; never your own)
+    let started = false;
+    const io = new IntersectionObserver((es) => { for (const e of es) {
+      if (e.isIntersecting && e.intersectionRatio >= 0.5 && !started) {
+        started = true;
+        TC.api.post(`/api/posts/${post.id}/view`, { phase: 'start' }).then((r) => {
+          seen.add(post.id); io.disconnect();
+          if (r && r.counted) { post.views = (post.views || 0) + 1; const txt = TC.fmt.num(post.views) + ' view' + (post.views === 1 ? '' : 's');
+            const v = el.querySelector('.post-views'); if (v) { v.style.display = ''; v.textContent = txt; }
+            el.querySelectorAll('.rl-views').forEach((x) => { x.textContent = TC.fmt.compact(post.views) + ' views'; }); }
+        }).catch(() => { started = false; });
+      } } }, { threshold: [0.5] }); io.observe(el);
   };
   const badge = (it) => h('span', { class: 'cc-badge cc-' + it.status }, it.label);
   const disputeModal = (it, done) => {

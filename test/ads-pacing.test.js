@@ -1,5 +1,5 @@
 'use strict';
-// Ad pacing: external provider ads every 5 posts, Tokpat campaigns every 6 posts / 5 reels / 5 stories, and nothing at all when no ad exists.
+// Ad pacing: external provider ads every 4 posts / reels / stories, Tokpat campaigns every 6, and nothing at all when no ad exists.
 const test = require('node:test'); const assert = require('node:assert/strict'); const fs = require('node:fs'); const path = require('node:path'); const vm = require('node:vm');
 const P = path.join(__dirname, '..', 'public');
 function boot(ads) {
@@ -9,19 +9,22 @@ function boot(ads) {
   ctx.window.window = ctx.window; vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(P, 'ads-ui.js'), 'utf8'), ctx); return { TC, ctx };
 }
-test('pacing: provider every 5 feed posts, Tokpat every 6; reels and stories every 5 for Tokpat', () => {
-  const { TC } = boot({ feedEvery: 5, reelsEvery: 0, storiesEvery: 0, topchat: { feedEvery: 6, reelsEvery: 5, storiesEvery: 5 } });
-  const feed = []; for (let n = 1; n <= 30; n++) { const d = TC.adsDue('feed', n); if (d.length) feed.push([n, d.join('+')]); }
-  assert.deepEqual(feed, [[5, 'external'], [6, 'topchat'], [10, 'external'], [12, 'topchat'], [15, 'external'], [18, 'topchat'], [20, 'external'], [24, 'topchat'], [25, 'external'], [30, 'external+topchat']]);
-  assert.deepEqual([4, 5, 6, 10].map((n) => TC.adsDue('reels', n).join()), ['', 'topchat', '', 'topchat']);
-  assert.deepEqual([4, 5, 10].map((n) => TC.adsDue('stories', n).join()), ['', 'topchat', 'topchat']);
+const CR = [{ type: 'image', src: 'https://cdn.example/a.jpg', href: 'https://adv.example', sponsor: 'Brand', title: 'Hi' }];
+test('pacing: provider ads every 4, Tokpat every 6 (feed, reels, stories); no provider slot when there is nothing to show', () => {
+  const { TC } = boot({ feedEvery: 4, reelsEvery: 4, storiesEvery: 4, creatives: CR, topchat: { feedEvery: 6, reelsEvery: 6, storiesEvery: 6 } });
+  const feed = []; for (let n = 1; n <= 12; n++) { const d = TC.adsDue('feed', n); if (d.length) feed.push([n, d.join('+')]); }
+  assert.deepEqual(feed, [[4, 'external'], [6, 'topchat'], [8, 'external'], [12, 'external+topchat']]);
+  assert.deepEqual([4, 6, 8].map((n) => TC.adsDue('reels', n).join()), ['external', 'topchat', 'external']);
+  assert.deepEqual([4, 6, 12].map((n) => TC.adsDue('stories', n).join()), ['external', 'topchat', 'external,topchat']);
+  const none = boot({ feedEvery: 4, reelsEvery: 4, storiesEvery: 4, creatives: [], topchat: { feedEvery: 6, reelsEvery: 6, storiesEvery: 6 } }).TC;
+  assert.deepEqual([4, 6].map((n) => none.adsDue('feed', n).join()), ['', 'topchat']);
 });
 test('no ad available -> nothing is inserted; an available ad is inserted at its place', async () => {
-  const { TC } = boot({ feedEvery: 5, creatives: [], topchat: { feedEvery: 6 } }); const inserted = [];
-  TC._campaign = null; TC.adsAfter('feed', 5, (n) => inserted.push(n)); await new Promise((r) => setTimeout(r, 20));
+  const { TC } = boot({ feedEvery: 4, creatives: [], topchat: { feedEvery: 6 } }); const inserted = [];
+  TC._campaign = null; TC.adsAfter('feed', 6, (n) => inserted.push(n)); await new Promise((r) => setTimeout(r, 20));
   assert.equal(inserted.length, 1); assert.equal(inserted[0].removed, true, 'anchor removed, no placeholder left');
-  const b = boot({ feedEvery: 5, creatives: [{ type: 'image', src: 'https://cdn.example/a.jpg', href: 'https://adv.example', sponsor: 'Brand', title: 'Hi' }], topchat: { feedEvery: 0 } }); const ins = [];
-  b.TC.adsAfter('feed', 5, (n) => ins.push(n)); await new Promise((r) => setTimeout(r, 30));
+  const b = boot({ feedEvery: 4, creatives: [{ type: 'image', src: 'https://cdn.example/a.jpg', href: 'https://adv.example', sponsor: 'Brand', title: 'Hi' }], topchat: { feedEvery: 0 } }); const ins = [];
+  b.TC.adsAfter('feed', 4, (n) => ins.push(n)); await new Promise((r) => setTimeout(r, 30));
   assert.ok(ins[0].replaced && /ext-ad/.test(ins[0].replaced.attrs.class), 'provider ad replaced the anchor');
-  const bad = boot({ feedEvery: 5, creatives: [{ type: 'image', src: 'javascript:alert(1)' }], topchat: { feedEvery: 0 } }); assert.equal(await bad.TC.externalAd('feed'), null, 'unsafe creative URLs are ignored');
+  const bad = boot({ feedEvery: 4, creatives: [{ type: 'image', src: 'javascript:alert(1)' }], topchat: { feedEvery: 0 } }); assert.equal(await bad.TC.externalAd('feed'), null, 'unsafe creative URLs are ignored');
 });

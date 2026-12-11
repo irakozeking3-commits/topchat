@@ -97,17 +97,15 @@ module.exports = (kit) => {
   kit.copyrightEligibleSql = ELIG_SQL;
 
   // ---- views (unique per viewer / post / day; never the author) ----
-  // A view is counted once per viewer, post and day, never for the author. Video posts count only after 5 seconds of watching
-  // (the client reports 'start', then 'count'; the server checks the time that passed between the two). Other posts count after 1.5 s.
+  // A view is counted once per viewer, post and day, never for the author, the moment the post or reel is on screen (like other platforms).
   route('POST', '/api/posts/:id/view', (c) => {
     const id = int(c.params.id, 'post'); if (!A.rateLimit('pv:' + c.user.id, 900, 3600e3)) return { ok: true };
     const p = kit.getVisiblePost(id, c.user.id); if (!p || p.author.id === c.user.id) return { ok: true };
     const now = kit.now(); const isVideo = (p.items || []).some((x) => x.kind === 'video') || (p.media && p.media.kind === 'video');
+    // The view is counted at once, when the post / reel is actually on screen for the viewer (still once per viewer, post and day, never the author).
     if (c.body && c.body.phase === 'start') {
-      db.prepare('INSERT INTO post_view_starts(post_id,viewer_id,started_at) VALUES (?,?,?) ON CONFLICT(post_id,viewer_id) DO UPDATE SET started_at=excluded.started_at').run(id, c.user.id, now); return { ok: true };
+      try { db.prepare('INSERT INTO post_view_starts(post_id,viewer_id,started_at) VALUES (?,?,?) ON CONFLICT(post_id,viewer_id) DO UPDATE SET started_at=excluded.started_at').run(id, c.user.id, now); } catch { /* bookkeeping only */ }
     }
-    const st = db.prepare('SELECT started_at FROM post_view_starts WHERE post_id=? AND viewer_id=?').get(id, c.user.id); const need = isVideo ? 5 : 1;
-    if (!st || now - st.started_at < need - 1) return { ok: true, counted: false }; // one second of slack for clock rounding
     const r = db.prepare('INSERT OR IGNORE INTO post_views(post_id,viewer_id,day) VALUES (?,?,?)').run(id, c.user.id, new Date().toISOString().slice(0, 10));
     if (r.changes) db.prepare('UPDATE posts SET view_count=view_count+1 WHERE id=?').run(id);
     return { ok: true, counted: !!r.changes };

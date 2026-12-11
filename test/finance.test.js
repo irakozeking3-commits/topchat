@@ -127,17 +127,15 @@ test('finance: 65/35 ad revenue, monetized-only creator shares, equal private ow
   assert.equal(fin.audit().ok, true);
 });
 
-test('views: video counts only after 5 seconds, image after 1.5 s, once per viewer per day, never the author; view count shown on the post', async () => {
+test('views: counted immediately when the post is on screen, once per viewer per day, never the author; view count shown on the post', async () => {
   const a = await signup('vauthor'); const v = await signup('vviewer'); const p = (await a.post('/api/posts', { body: 'hello' })).data.post;
-  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'count' })).data.counted, false, 'cannot count without a start');
-  await v.post(`/api/posts/${p.id}/view`, { phase: 'start' }); assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'count' })).data.counted, true);
-  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'count' })).data.counted, false, 'once per day'); assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).status, 200);
-  assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'count' })).data.counted !== true, true, 'author views do not count');
+  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, true, 'counted at once');
+  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, false, 'once per day'); assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).status, 200);
+  assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted !== true, true, 'author views do not count');
   const one = (await v.get('/api/posts/' + p.id)).data; assert.equal((one.post || one).views, 1);
   const crId = a.id; const mid = Number(db.prepare("INSERT INTO media(user_id,kind,path,url,mime,size,status) VALUES (?,?,?,?,?,?,'ready')").run(crId, 'video', 'q/v1', 'https://x.test/v1', 'video/mp4', 1000).lastInsertRowid);
-  const vp = (await a.post('/api/posts', { body: 'video', media_id: mid })).data.post; await v.post(`/api/posts/${vp.id}/view`, { phase: 'start' });
-  assert.equal((await v.post(`/api/posts/${vp.id}/view`, { phase: 'count' })).data.counted, false, 'video: too early (needs 5 s)');
-  db.prepare('UPDATE post_view_starts SET started_at=started_at-6 WHERE post_id=?').run(vp.id); assert.equal((await v.post(`/api/posts/${vp.id}/view`, { phase: 'count' })).data.counted, true, 'video counted after 5 s');
+  const vp = (await a.post('/api/posts', { body: 'video', media_id: mid })).data.post;
+  assert.equal((await v.post(`/api/posts/${vp.id}/view`, { phase: 'start' })).data.counted, true, 'video counted at once too');
   const an = (await a.get('/api/creator/analytics?days=7')).data; assert.equal(an.totals.views >= 2, true); assert.equal(an.top.length >= 1, true); assert.equal(an.series.views.length, 7);
 });
 
