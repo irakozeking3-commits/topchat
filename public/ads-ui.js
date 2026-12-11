@@ -224,7 +224,7 @@
 
   // =====================  AI  =====================
   const TASKS = { caption: ['Write captions', 'Describe your post idea', true], hashtags: ['Hashtags', 'Paste your post text', true], improve: ['Improve my writing', 'Paste the text to improve', true], translate: ['Translate', 'Text to translate', true], ideas: ['Content ideas', 'Your topic or niche', true], explain: ['Explain something', 'What should I explain?', true], search_help: ['Help me search', 'What are you looking for?', true], shopping: ['Shopping helper', 'What do you want to buy? (searches real listings only)', true] };
-  const PRIVACY = 'Text you send is processed by the Groq API (a third-party AI provider). Do not paste private or sensitive information. AI can make mistakes — review before you use it.';
+  const PRIVACY = '';
   page(/^\/ai$/, async (main) => {
     let task = 'caption'; let lang = 'en';
     const input = h('textarea', { class: 'input', style: 'min-height:110px', maxlength: 4000 }); const out = h('div', {}); const lbl = h('label', {}); const status = h('p', { class: 'muted small' });
