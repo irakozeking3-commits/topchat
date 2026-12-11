@@ -365,7 +365,9 @@ route('GET', '/api/feed', (c) => {
     const score = (r) => (1 + r.likes * 2 + r.comments * 3 + (follows(me, r.user_id) ? 4 : 0)) / Math.pow((t - r.created_at) / 3600 + 2, 1.3);
     rows = cand.sort((a, b) => score(b) - score(a)).slice(offset, offset + limit);
   }
-  return { posts: rows.map(shapePost), next_offset: rows.length === limit ? offset + limit : null };
+  const posts = rows.map(shapePost);
+  for (const p of posts) { const users = p.likes ? likersOf(p.id, me, 3) : []; p.liked_by = { users, others: Math.max(0, p.likes - users.length) }; }
+  return { posts, next_offset: rows.length === limit ? offset + limit : null };
 });
 route('POST', '/api/posts', (c) => {
   if (c.user.status === 'restricted') throw forbidden('Your account is restricted from posting.');
@@ -454,10 +456,40 @@ route('GET', '/api/saved', (c) => {
 });
 route('GET', '/api/posts/:id/comments', (c) => {
   const id = int(c.params.id); if (!getVisiblePost(id, c.user.id)) throw notFound('Post not found');
-  const rows = db.prepare(`SELECT c.id, c.body, c.parent_id, c.created_at, c.user_id, u.username, u.full_name, u.avatar_url FROM comments c JOIN users u ON u.id=c.user_id
+  const tail = `FROM comments c JOIN users u ON u.id=c.user_id
     WHERE c.post_id=? AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=c.user_id) OR (b.blocker_id=c.user_id AND b.blocked_id=?))
-    ORDER BY c.id ASC LIMIT 200`).all(id, c.user.id, c.user.id);
-  return { comments: rows.map((r) => ({ ...r, verified: !!kit.isVerified(r.user_id) })) };
+    ORDER BY c.id ASC LIMIT 200`;
+  const cols = 'c.id, c.body, c.parent_id, c.created_at, c.user_id, u.username, u.full_name, u.avatar_url';
+  let rows;
+  try { // with comment likes (needs the comment_likes table from the v1.11 migration; without it the list still loads, just without likes)
+    rows = db.prepare(`SELECT ${cols}, (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id=c.id) likes, EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id=c.id AND cl.user_id=?) liked ${tail}`).all(c.user.id, id, c.user.id, c.user.id);
+  } catch { rows = db.prepare(`SELECT ${cols} ${tail}`).all(id, c.user.id, c.user.id).map((r) => ({ ...r, likes: 0, liked: 0 })); }
+  return { comments: rows.map((r) => ({ ...r, likes: Number(r.likes) || 0, liked: !!r.liked, verified: !!kit.isVerified(r.user_id) })) };
+});
+route('POST', '/api/comments/:id/like', (c) => {
+  const id = int(c.params.id); const cm = db.prepare('SELECT id, post_id FROM comments WHERE id=?').get(id);
+  if (!cm || !getVisiblePost(cm.post_id, c.user.id)) throw notFound('Comment not found');
+  db.prepare('INSERT OR IGNORE INTO comment_likes(comment_id,user_id) VALUES (?,?)').run(id, c.user.id);
+  return { liked: true, likes: db.prepare('SELECT COUNT(*) n FROM comment_likes WHERE comment_id=?').get(id).n };
+});
+route('DELETE', '/api/comments/:id/like', (c) => {
+  const id = int(c.params.id);
+  db.prepare('DELETE FROM comment_likes WHERE comment_id=? AND user_id=?').run(id, c.user.id);
+  return { liked: false, likes: db.prepare('SELECT COUNT(*) n FROM comment_likes WHERE comment_id=?').get(id).n };
+});
+// "Liked by": the people with the most followers who liked a post (top 3 on the home feed) and the full list behind "and N others".
+function likersOf(postId, me, limit) {
+  try {
+    return db.prepare(`SELECT u.id, u.username, u.full_name, u.avatar_url, (SELECT COUNT(*) FROM follows f WHERE f.followee_id=u.id) fc
+      FROM likes l JOIN users u ON u.id=l.user_id
+      WHERE l.post_id=? AND u.id<>? AND u.status IN ('active','restricted')
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))
+      ORDER BY fc DESC, u.id ASC LIMIT ?`).all(postId, me, me, me, limit).map((r) => ({ id: r.id, username: r.username, full_name: r.full_name, avatar_url: r.avatar_url || null, followers: Number(r.fc) || 0, verified: !!kit.isVerified(r.id) }));
+  } catch { return []; }
+}
+route('GET', '/api/posts/:id/likes', (c) => {
+  const id = int(c.params.id); if (!getVisiblePost(id, c.user.id)) throw notFound('Post not found');
+  return { users: likersOf(id, c.user.id, 100), total: db.prepare('SELECT COUNT(*) n FROM likes WHERE post_id=?').get(id).n };
 });
 route('POST', '/api/posts/:id/comments', (c) => {
   const id = int(c.params.id); const p = getVisiblePost(id, c.user.id); if (!p) throw notFound('Post not found');

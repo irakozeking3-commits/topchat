@@ -200,6 +200,7 @@
   async function render() {
     setTimeout(() => document.dispatchEvent(new Event('tc:navigated')), 0);
     const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
+    TC.closeCommentPanel && TC.closeCommentPanel(); // an open comment panel never follows the user to another page
     TC.pauseAllMedia(); // the page is changing: stop every video / sound from the previous one
     const prev = current; if (prev && prev.cleanup) { try { prev.cleanup(); } catch { /* ignore */ } }
     const token = (current = {});

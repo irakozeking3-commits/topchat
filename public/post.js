@@ -466,6 +466,23 @@
       }
     });
 
+    // comment likes (with the number of likes) appear on home-feed posts only
+    const withLikes = !!p.liked_by;
+    const likeBtnFor = (c) => {
+      let liked = !!c.liked, n = Number(c.likes) || 0, busy = false;
+      const num = h('span', { class: 'cl-n' });
+      const btn = h('button', { class: 'cmt-like', type: 'button', 'aria-label': 'Like comment' }, icon('heart'), num);
+      const paint = () => { btn.classList.toggle('on', liked); btn.setAttribute('aria-pressed', String(liked)); num.textContent = n ? short(n) : ''; };
+      btn.onclick = async () => {
+        if (busy) return; busy = true;
+        const was = liked; liked = !was; n += was ? -1 : 1; paint();
+        try { const r = await (was ? TC.api.del : TC.api.post)(`/api/comments/${c.id}/like`); liked = r.liked; n = r.likes; }
+        catch (e) { liked = was; n += was ? 1 : -1; err(e); }
+        busy = false; paint();
+      };
+      paint(); return btn;
+    };
+
     const node = (c) => h('div', { class: 'cmt' },
       avatar({ full_name: c.username, avatar_url: c.avatar_url }, 'sm'),
       h('div', { class: 'bub' },
@@ -473,7 +490,8 @@
         ' ',
         c.body,
         h('div', { class: 'muted small' }, ago(c.created_at))
-      )
+      ),
+      withLikes ? likeBtnFor(c) : null
     );
 
     async function send() {
@@ -524,6 +542,7 @@
   }
 
   TC.closeCommentPanel = closePanel;
+  TC.openCommentPanel = (p, anchor, onCount) => openPanel(p, anchor, onCount || (() => {}));
 
   function openPanel(p, anchor, onCount) {
     if (panel && panel.pid === p.id) return closePanel();
@@ -583,6 +602,12 @@
 
     const onMove = () => {
       if (!anchor.isConnected) return closePanel();
+      // the post / reel this panel belongs to has scrolled away (user went to the next one): hide the panel automatically
+      const ar = anchor.getBoundingClientRect();
+      if (ar.height > 0) {
+        const seen = Math.min(ar.bottom, window.innerHeight) - Math.max(ar.top, 0);
+        if (seen < ar.height * 0.5) return closePanel();
+      }
       place();
     };
 
@@ -606,6 +631,26 @@
     };
 
     v.focus();
+  }
+
+  // ---------- "Liked by" (home feed): the most-followed people who liked the post, then "and N others" ----------
+  function likersModal(p) {
+    const box = h('div', { class: 'lb-list' }, h('p', { class: 'muted small' }, 'Loading…'));
+    const m = TC.modal('Likes', box);
+    TC.api.get(`/api/posts/${p.id}/likes`).then((r) => {
+      box.replaceChildren(...(r.users.length ? r.users.map((u) => h('div', { class: 'lb-row' },
+        TC.link('/u/' + u.username, { class: 'row', onclick: () => m.close() }, avatar(u, 'sm'), h('div', {}, h('b', {}, u.username, TC.vtick(u)), h('div', { class: 'muted small' }, u.full_name || ''))))) : [h('p', { class: 'muted small' }, 'No likes yet.')]));
+    }).catch((e) => box.replaceChildren(h('p', { class: 'err' }, e.message)));
+  }
+
+  function likedByRow(p) {
+    const lb = p.liked_by; if (!lb || !lb.users || !lb.users.length) return null;
+    const names = [];
+    lb.users.forEach((u, i) => { if (i) names.push(i === lb.users.length - 1 && !lb.others ? ' and ' : ', '); names.push(TC.link('/u/' + u.username, {}, h('b', {}, u.username))); });
+    return h('div', { class: 'likedby' },
+      h('div', { class: 'lb-stack' }, ...lb.users.map((u) => h('span', { class: 'lb-av' }, avatar(u, 'sm')))),
+      h('div', { class: 'lb-txt' }, 'Liked by ', ...names,
+        lb.others ? [' and ', h('button', { class: 'lb-more', type: 'button', onclick: () => likersModal(p) }, h('b', {}, short(lb.others) + (lb.others === 1 ? ' other' : ' others')))] : null));
   }
 
   // ---------- the card ----------
@@ -1081,6 +1126,8 @@ const mediaBox = postItems.length
         h('div', { class: 'grow' }),
         saveBtn
       ),
+
+      likedByRow(p),
 
       p.views ? h('div', { class: 'post-views muted small', style: 'padding:0 12px 4px' }, TC.fmt.num(p.views) + ' view' + (p.views === 1 ? '' : 's')) : h('div', { class: 'post-views muted small', style: 'padding:0 12px;display:none' }),
       mediaBox ? capEl : null,

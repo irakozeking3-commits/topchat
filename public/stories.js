@@ -71,14 +71,15 @@
       return true;
     }
     function resumeAfterNoAd() { go(1, true); }
+    let endAd = null; // while an ad is on screen, the normal next / previous buttons, taps and arrow keys simply end the ad and carry on
     function showAd(a) {
-      adBusy = true; const done = () => { if (!root.isConnected) return; clearTimeout(tm); layer.remove(); adBusy = false; go(1, true); };
-      const skip = h('button', { class: 'btn sm sv-ad-skip', type: 'button', hidden: true, onclick: done }, 'Skip ›'); setTimeout(() => { skip.hidden = false; }, 3000);
+      adBusy = true; const done = () => { if (!root.isConnected) return; clearTimeout(tm); layer.remove(); adBusy = false; endAd = null; go(1, true); }; endAd = done;
+      const skip = h('button', { class: 'btn sm sv-ad-skip', type: 'button', onclick: done }, 'Skip ›');
       const layer = h('div', { class: 'sv-ad' }, h('div', { class: 'sv-adcard' }, a), skip); root.querySelector('.sv-card').append(layer);
       const tm = setTimeout(done, 15000); const vd = a.querySelector('video'); if (vd) vd.addEventListener('ended', done);
     }
     function go(d, skipAd) {
-      if (adBusy) return;
+      if (adBusy) { if (endAd) endAd(); return; }
       if (d > 0 && !skipAd && adsOn && adGate()) return;
       stopMusic(); clearTimeout(timer); paused = false; i += d;
       if (i < 0) {
@@ -305,9 +306,15 @@
       const info = (cls) => { const fb = p.author.is_me || !TC.followBtn ? null : TC.followBtn(p.author, paintF); if (fb) fbs.push(fb);
         return h('div', { class: cls }, h('div', { class: 'rl-who' }, TC.link('/u/' + p.author.username, { class: 'row' }, avatar(p.author, 'sm'), h('b', {}, p.author.username, TC.vtick(p.author))), fb), p.body ? h('p', { class: 'rl-desc' }, p.body) : null, p.views ? h('div', { class: 'rl-views small', style: 'opacity:.85' }, TC.fmt.compact(p.views) + ' views') : null); };
       const box = h('div', { class: 'reel-box' }, v, info('rl-info'), snd);
+      // Comments open in the same regular-size panel the home posts use (no page change), next to the reel; it closes by itself when the next reel comes in
+      const cmtCount = h('span', {}, TC.fmt.compact(p.comments));
+      const cmtBtn = h('button', { class: 'rl-btn', 'aria-label': 'Comments' }, icon('comment'), cmtCount);
+      const side = h('div', { class: 'rl-side' });
+      const anchor = { get isConnected() { return box.isConnected; }, getBoundingClientRect() { const b = box.getBoundingClientRect(), r = (side.isConnected ? side : box).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, height: b.height, left: b.left, right: Math.max(b.right, r.right), width: b.width }; } };
+      cmtBtn.onclick = () => (TC.openCommentPanel ? TC.openCommentPanel(p, anchor, () => { cmtCount.textContent = TC.fmt.compact(p.comments); }) : TC.nav('/post/' + p.id));
       const el = h('section', { class: 'reel' }, info('rl-left'), box,
-        h('div', { class: 'rl-side' }, lk, h('button', { class: 'rl-btn', 'aria-label': 'Comments', onclick: () => TC.nav('/post/' + p.id) }, icon('comment'), h('span', {}, TC.fmt.compact(p.comments))), rep, share,
-          h('button', { class: 'rl-btn', 'aria-label': 'Save', onclick: async () => { try { await TC.api.post(`/api/posts/${p.id}/save`); toast('Saved'); } catch (e) { toast(e.message); } } }, icon('bookmark'))));
+        (side.append(lk, cmtBtn, rep, share,
+          h('button', { class: 'rl-btn', 'aria-label': 'Save', onclick: async () => { try { await TC.api.post(`/api/posts/${p.id}/save`); toast('Saved'); } catch (e) { toast(e.message); } } }, icon('bookmark'))), side));
       if (TC.trackView) TC.trackView(p, el);
       return el;
     }

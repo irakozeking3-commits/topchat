@@ -44,8 +44,16 @@
   const freq = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : d; };
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   let extI = 0;
+  // Per-placement external ad files: public/ads-posts.js, public/ads-reels.js, public/ads-stories.js (each fills window.TCAdSlots.<posts|reels|stories>).
+  const slotOf = (placement) => (window.TCAdSlots && window.TCAdSlots[placement === 'feed' ? 'posts' : placement]) || null;
+  const loadSlotScripts = () => { for (const k of ['posts', 'reels', 'stories']) { const sc = window.TCAdSlots && window.TCAdSlots[k]; if (!sc || sc.enabled === false) continue;
+    for (const x of sc.scripts || []) { try { const o = typeof x === 'string' ? { src: x } : x; if (!o.src || document.querySelector(`script[src="${o.src}"]`)) continue; const el = document.createElement('script'); el.async = true; el.src = o.src; for (const [n, v] of Object.entries(o.attrs || {})) el.setAttribute(n, v); document.head.appendChild(el); } catch { /* a bad script entry never breaks the app */ } } } };
+  if (document.readyState === 'complete') loadSlotScripts(); else addEventListener('load', loadSlotScripts, { once: true });
   TC.externalAd = async (placement) => {
-    const cf = A(); if (!cf || cf.enabled === false) return null;
+    const base = A(); if (!base || base.enabled === false) return null;
+    const sc = slotOf(placement); if (sc && sc.enabled === false) return null;
+    // the placement's own file wins; anything it leaves out falls back to public/ads.js
+    const cf = { ...base, mount: (sc && sc.mount) || base.mount, creatives: (sc && sc.creatives && sc.creatives.length ? sc.creatives : base.creatives), onImpression: (sc && sc.onImpression) || base.onImpression, onClick: (sc && sc.onClick) || base.onClick };
     const box = h('div', { class: 'pmedia ext-box', style: 'margin-top:10px' });
     let cr = null, ok = false;
     try {
@@ -58,7 +66,7 @@
       }
     } catch { return null; }
     const href = cr && safeUrl(cr.href); const sponsor = (cr && cr.sponsor) || '';
-    const el = h('article', { class: 'post v2 biz-ad ext-ad' }, h('div', { class: 'hd' }, sponsor ? TC.avatar({ full_name: sponsor }) : null, h('div', { class: 'grow' }, sponsor ? h('b', {}, sponsor) : null, h('div', { class: 'muted small' }, h('span', { class: 'pill' }, 'Sponsored')))),
+    const el = h('article', { class: 'post v2 biz-ad ext-ad', 'data-ph': placement }, h('div', { class: 'hd' }, sponsor ? TC.avatar({ full_name: sponsor }) : null, h('div', { class: 'grow' }, sponsor ? h('b', {}, sponsor) : null, h('div', { class: 'muted small' }, h('span', { class: 'pill' }, 'Sponsored')))),
       box, cr && (cr.title || cr.body) ? h('div', { class: 'biz-adtxt' }, cr.title ? h('b', {}, cr.title) : null, cr.body ? h('p', {}, cr.body) : null) : null,
       href ? h('a', { class: 'btn primary sm', href, target: '_blank', rel: 'sponsored noopener noreferrer', onclick: () => { try { cf.onClick && cf.onClick(placement, cr); } catch { /* hook errors never break the app */ } } }, cr.cta || 'Learn more') : null);
     let seen = false, t0 = null; const vid = el.querySelector('video');
@@ -71,13 +79,14 @@
     const mo = new MutationObserver(() => { if (!document.body.contains(el)) { io.disconnect(); mo.disconnect(); clearTimeout(t0); } }); setTimeout(() => mo.observe(document.body, { childList: true, subtree: true }), 500);
     return el;
   };
-  // Which ad sources are due after the n-th item of a placement. External: every `<placement>Every` (feed 5). Tokpat campaigns: feed 6, reels 5, stories 5.
+  // Which ad sources are due after the n-th item of a placement. External: every 4 items. Tokpat campaigns: every 6 items.
   TC.adsDue = (placement, n) => {
     const cf = A(); const own = cf.topchat || {}; const out = [];
-    const ext = freq(cf[placement + 'Every'], placement === 'feed' ? 5 : 0); const tc = freq(own[placement + 'Every'], { feed: 6, reels: 5, stories: 5 }[placement] || 0);
-    if (ext && n % ext === 0) out.push('external'); if (tc && n % tc === 0) out.push('topchat'); return out;
+    const sl = slotOf(placement); const hasCode = !!(sl && sl.enabled !== false && (typeof sl.mount === 'function' || (sl.creatives && sl.creatives.length))); const ext = freq(sl && sl.every != null ? sl.every : (hasCode ? (Number(cf[placement + 'Every']) > 0 ? cf[placement + 'Every'] : 4) : cf[placement + 'Every']), 4); const tc = freq(own[placement + 'Every'], { feed: 6, reels: 6, stories: 6 }[placement] || 0);
+    const anyExt = hasCode || typeof cf.mount === 'function' || !!(cf.creatives && cf.creatives.length); // nothing to show yet -> no pause / no empty slot
+    if (ext && anyExt && n % ext === 0) out.push('external'); if (tc && n % tc === 0) out.push('topchat'); return out;
   };
-  const fillAd = (placement, kind) => (kind === 'external' ? TC.externalAd(placement) : TC.adSlot(placement));
+  const fillAd = (placement, kind) => (kind === 'external' ? TC.externalAd(placement) : TC.adSlot(placement)).then((a) => { if (a && a.dataset) a.dataset.ph = placement; return a; });
   // Feed / reels: after the n-th item, put each due ad right there once it is ready (an anchor keeps its place; no ad -> nothing is added).
   TC.adsAfter = (placement, n, insert, wrapAd) => {
     for (const kind of TC.adsDue(placement, n)) {
