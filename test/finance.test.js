@@ -130,9 +130,11 @@ test('finance: 65/35 ad revenue, monetized-only creator shares, equal private ow
 test('views: counted immediately when the post is on screen, once per viewer per day, never the author; view count shown on the post', async () => {
   const a = await signup('vauthor'); const v = await signup('vviewer'); const p = (await a.post('/api/posts', { body: 'hello' })).data.post;
   assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, true, 'counted at once');
-  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, false, 'once per day'); assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).status, 200);
-  assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted !== true, true, 'author views do not count');
-  const one = (await v.get('/api/posts/' + p.id)).data; assert.equal((one.post || one).views, 1);
+  assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, false, 'double-send within 5 seconds is ignored');
+  await new Promise((r) => setTimeout(r, 5200)); assert.equal((await v.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, true, 'watching again counts again, like YouTube');
+  assert.equal((await a.post(`/api/posts/${p.id}/view`, { phase: 'start' })).data.counted, true, 'the author view shows in the number');
+  const one = (await v.get('/api/posts/' + p.id)).data; assert.equal((one.post || one).views, 3);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM post_views WHERE post_id=?').get(p.id).n, 1, 'earnings table keeps one row per viewer per day and never the author');
   const crId = a.id; const mid = Number(db.prepare("INSERT INTO media(user_id,kind,path,url,mime,size,status) VALUES (?,?,?,?,?,?,'ready')").run(crId, 'video', 'q/v1', 'https://x.test/v1', 'video/mp4', 1000).lastInsertRowid);
   const vp = (await a.post('/api/posts', { body: 'video', media_id: mid })).data.post;
   assert.equal((await v.post(`/api/posts/${vp.id}/view`, { phase: 'start' })).data.counted, true, 'video counted at once too');

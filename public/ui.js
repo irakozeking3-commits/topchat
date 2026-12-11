@@ -120,7 +120,7 @@
 
   // ---------- Payment sheet: MTN MoMo, Airtel Money, PayPal, card, Flutterwave, bank transfer. Resolves true only when the SERVER confirms the payment. ----------
   TC.pay = ({ purpose, ref_id, amount_rwf, title }) => new Promise(async (resolve) => {
-    const payAmt = () => h('div', { class: 'payamt' }, TC.fmt.rwf(amount_rwf), TC.cur && TC.cur.code() !== 'RWF' ? h('div', { class: 'muted small', style: 'font-weight:400' }, 'Settled as RWF ' + Number(amount_rwf).toLocaleString('en-US') + '. Your bank or mobile-money provider may show the charge in its own currency.') : null);
+    const payAmt = () => h('div', { class: 'payamt' }, TC.fmt.rwf(amount_rwf));
     let timer; let done = false; const body = h('div', {});
     const finish = (ok) => { if (done) return; done = true; clearInterval(timer); m.close(); resolve(ok); };
     const m = TC.modal(title || 'Choose how to pay', body); m.close = ((orig) => () => { orig(); clearInterval(timer); if (!done) { done = true; resolve(false); } })(m.close);
@@ -131,7 +131,7 @@
       if (!usable.length) { body.replaceChildren(h('p', {}, 'No payment method is set up on this server yet, so payment cannot be taken. The administrator needs to add keys for at least one method (MTN MoMo, Airtel Money, PayPal, card, Flutterwave or bank details).'), h('button', { class: 'btn', onclick: () => m.close() }, 'Close')); return; }
       body.replaceChildren(payAmt(), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Choose a payment method'),
         h('div', { class: 'paylist' }, usable.map((x) => h('button', { type: 'button', class: 'paymeth', onclick: () => open(x) }, h('b', {}, x.label), h('span', { class: 'muted small' }, x.kind === 'mobile' ? 'Approve on your phone' : x.kind === 'manual' ? 'Pay from your bank, confirmed by Tokpat' : (x.id === 'paypal' || x.id === 'stripe') && fx ? `Charged in USD (≈ $${(Math.ceil(amount_rwf / fx * 100) / 100).toFixed(2)})` : 'Secure hosted checkout')))),
-        methods.some((x) => !x.configured) ? h('p', { class: 'muted small' }, 'Other methods appear here once the administrator connects them.') : null);
+        null);
     }
     const back = () => h('button', { type: 'button', class: 'btn sm', onclick: () => { clearInterval(timer); err.textContent = ''; pick(); } }, '← Other methods');
     function open(x) { err.textContent = ''; if (x.kind === 'mobile') return mobile(x); if (x.kind === 'manual') return bank(); return redirect(x); }
@@ -142,7 +142,7 @@
     }
     function redirect(x) {
       const go = h('button', { class: 'btn primary', style: 'width:100%;margin-top:10px', onclick: async () => { err.textContent = ''; go.disabled = true; const w = window.open('about:blank', '_blank'); try { const r = await TC.api.post('/api/payments/start', { purpose, ref_id, provider: x.id }); const url = r.payment.ext_url; if (w && url) w.location.href = url; else if (url) location.href = url; waiting(r.payment.id, 'Finish the payment in the tab that opened. If nothing opened, allow pop-ups for this site and try again.', url); } catch (e) { if (w) w.close(); err.textContent = e.message; go.disabled = false; } } }, 'Continue to ' + x.label.split(' (')[0]);
-      body.replaceChildren(back(), payAmt(), h('p', {}, h('b', {}, x.label)), (x.id === 'paypal' || x.id === 'stripe') && fx ? h('p', { class: 'muted small' }, `You will be charged about $${(Math.ceil(amount_rwf / fx * 100) / 100).toFixed(2)} USD (rate: ${fx} RWF per USD).`) : null, err, go, h('p', { class: 'muted small' }, 'You pay on the provider\'s secure page. Tokpat never sees your card or PayPal password. Your order or ad is only confirmed after our server verifies the payment with the provider.'));
+      body.replaceChildren(back(), payAmt(), h('p', {}, h('b', {}, x.label)), (x.id === 'paypal' || x.id === 'stripe') && fx ? h('p', { class: 'muted small' }, `You will be charged about $${(Math.ceil(amount_rwf / fx * 100) / 100).toFixed(2)} USD.`) : null, err, go, h('p', { class: 'muted small' }, 'You pay on the provider\'s secure page. Tokpat never sees your card or PayPal password. Your order or ad is only confirmed after our server verifies the payment with the provider.'));
     }
     async function bank() {
       let r; try { r = await TC.api.post('/api/payments/start', { purpose, ref_id, provider: 'bank' }); } catch (e) { body.replaceChildren(back(), h('p', { class: 'err' }, e.message)); return; }

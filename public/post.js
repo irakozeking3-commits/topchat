@@ -193,13 +193,13 @@
   // ---------- caption with "more / less" ----------
   TC.caption = (author, text, { lines = 2, link = true } = {}) => {
     const t = h('div', { class: 'cap-t', style: `--lines:${lines}` }, author ? [TC.link('/u/' + author.username, { class: 'cap-a' }, h('b', {}, author.username)), ' '] : null, text);
-    const btn = h('button', { class: 'cap-more', type: 'button', hidden: true, 'aria-expanded': 'false' }, 'more');
+    const btn = h('button', { class: 'cap-more', type: 'button', hidden: true, 'aria-expanded': 'false' }, 'Show more');
     let open = false;
 
     btn.onclick = () => {
       open = !open;
       t.classList.toggle('open', open);
-      btn.textContent = open ? 'less' : 'more';
+      btn.textContent = open ? 'Show less' : 'Show more';
       btn.setAttribute('aria-expanded', String(open));
     };
 
@@ -568,7 +568,7 @@
       'aria-label': 'Comments'
     },
       head,
-      p.body ? h('div', { class: 'cp-cap' }, TC.caption(p.author, p.body, { lines: 3 })) : null,
+      p.body ? h('div', { class: 'cp-cap' }, TC.caption(p.author, p.body, { lines: 2 })) : null,
       v.list,
       v.bar
     );
@@ -775,10 +775,10 @@
         node = h('div', { class: 'body-wrap post-text-story ' + (bg.startsWith('#') ? '' : bg), style: `color:${item.text_color || '#ffffff'};font-size:${Math.max(16, Math.min(64, Number(item.font_size) || 28))}px;${bg.startsWith('#') ? 'background:' + bg + ';' : ''}` }, h('div', { class: 'cap-t open' }, item.text || ''));
       } else {
         const media = { url: item.url, kind: item.kind };
-        node = TC.mediaNode(media, { alt: p.body || 'Post media', controls: item.kind === 'video', loop: false, muted: item.kind === 'video' ? !TC.mediaSound.get() : undefined });
+        node = TC.mediaNode(media, { alt: p.body || 'Post media', controls: item.kind === 'video', loop: item.kind === 'video', muted: item.kind === 'video' ? !TC.mediaSound.get() : undefined });
         if (item.kind === 'video') {
           const video = node.matches && node.matches('video') ? node : node.querySelector('video');
-          if (video) { video.muted = !TC.mediaSound.get(); video.setAttribute('controlsList', 'nofullscreen'); TC.watchVideo(video, 0.5); }
+          if (video) { video.loop = true; video.muted = !TC.mediaSound.get(); video.setAttribute('controlsList', 'nofullscreen'); TC.watchVideo(video, 0.5); }
         }
       }
       slideStage.replaceChildren(node);

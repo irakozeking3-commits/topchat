@@ -131,7 +131,7 @@
         // just renewed, or a request racing a login all return 401 while the user session is perfectly valid).
         let gone = false;
         try { const chk = await fetch('/api/me', { credentials: 'same-origin', headers: { 'X-Requested-With': 'topchat' } }); if (chk.ok) { const j = await chk.json(); gone = !j.user; } } catch { gone = false; }
-        if (gone && TC.state.me) { TC.state.me = null; nav('/login', true); }
+        if (gone && TC.state.me) { TC.state.me = null; if (TC.clearMeCache) TC.clearMeCache(); nav('/login', true); }
       }
       throw e;
     }
@@ -146,6 +146,7 @@
     const kill = () => el.remove(); if (ms) setTimeout(kill, ms); el.kill = kill; return el;
   }
   function modal(title, body) {
+    if (TC.pauseAllMedia) TC.pauseAllMedia(); // anything other than Home / Reels (Create, sheets, dialogs) stops the videos
     const close = () => { scrim.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
     const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) close(); } },
@@ -163,6 +164,8 @@
   const nativePlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     const el = this;
+    // during a call (ringing or connected) feed videos / sounds must not start: only the call's own streams may play
+    if (!el.srcObject && document.body && document.body.classList.contains('tc-calling') && !el.closest('.call-ov')) return Promise.resolve();
     if (!el.srcObject) { // live call streams are left alone
       playing.forEach((o) => { if (o !== el) { try { o.pause(); } catch { /* ignore */ } } });
       if (!playing.has(el)) {
@@ -235,6 +238,7 @@
 
   // ---------- theme / prefs ----------
   TC.applyPrefs = () => {
+    try { if (TC.state.me && !TC.state.stale) cacheMe(TC.state.me); } catch { /* cache is best-effort */ } // keeps the saved profile fresh (also right after login / sign-up)
     const p = (TC.state.me && TC.state.me.prefs) || {};
     const theme = p.theme || localStorage.getItem('tc_theme') || 'dark';
     document.documentElement.dataset.theme = theme;
@@ -250,9 +254,34 @@
   };
 
   // ---------- boot ----------
+  // The account is persistent: the person stays signed in until they press Log out. A slow / failing connection is NEVER treated as being signed out;
+  // only the server answering "no session" is. While the server cannot be reached the last known profile is used and we keep retrying quietly.
+  const ME_KEY = 'tc_me_cache';
+  const cacheMe = (u) => { try { if (!u) { localStorage.removeItem(ME_KEY); return; } const c = { ...u }; delete c.email; delete c.phone; localStorage.setItem(ME_KEY, JSON.stringify(c)); } catch { /* storage may be blocked */ } };
+  TC.clearMeCache = () => { try { localStorage.removeItem(ME_KEY); } catch { /* ignore */ } };
+  const readMe = () => { try { const c = JSON.parse(localStorage.getItem(ME_KEY) || 'null'); return c && c.id ? c : null; } catch { return null; } };
+  const loadMe = async () => { // first visit / no saved profile: wait patiently for a slow network instead of giving up
+    for (let i = 0; i < 3; i++) {
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 25000);
+      try { const r = await fetch('/api/me', { credentials: 'same-origin', headers: { 'X-Requested-With': 'topchat' }, signal: ac.signal }); clearTimeout(to);
+        if (r.ok) { const j = await r.json(); return { ok: true, user: j.user }; } } catch { clearTimeout(to); }
+      await new Promise((ok) => setTimeout(ok, 800 * (i + 1)));
+    }
+    return { ok: false };
+  };
+  TC.refreshMe = async () => {
+    try { const r = await TC.api.get('/api/me'); cacheMe(r.user); if (r.user) { TC.state.me = r.user; TC.state.stale = false; } else if (TC.state.me) { TC.state.me = null; TC.nav('/login', true); } return true; } catch { return false; }
+  };
   window.addEventListener('DOMContentLoaded', async () => {
-    try { const r = await TC.api.get('/api/me'); TC.state.me = r.user; } catch { /* offline: render public pages */ }
-    try { if (TC.i18n) await TC.i18n.init(TC.state.me); } catch { /* language is optional */ }
+    const saved = readMe();
+    if (saved) { // returning user: open straight away with the saved profile (never a login screen because of a slow network) and confirm in the background
+      TC.state.me = saved; TC.state.stale = true;
+      const sync = async () => { if (await TC.refreshMe()) { try { TC.applyPrefs(); } catch { /* ignore */ } return; } setTimeout(sync, 6000); }; sync();
+    } else {
+      const got = await loadMe();
+      if (got.ok) { TC.state.me = got.user; cacheMe(got.user); }
+    }
+    try { if (TC.i18n) await Promise.race([TC.i18n.init(TC.state.me), new Promise((ok) => setTimeout(ok, 5000))]); } catch { /* language is optional */ }
     TC.applyPrefs(); render();
   });
 })();

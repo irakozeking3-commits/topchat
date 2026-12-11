@@ -31,9 +31,16 @@ module.exports = (kit) => {
     if (Number(env.FX_RWF_PER_USD) > 0) t.RWF = Number(env.FX_RWF_PER_USD);
     t.USD = 1; return { t, at, source };
   }
-  const payload = (mine) => { const { t, at, source } = table(); return { base: 'RWF', updated_at: at, source, mine: codes.has(mine) ? mine : 'RWF',
+  const payload = (mine) => { const { t, at, source } = table(); return { base: 'RWF', updated_at: at, source, mine: codes.has(mine) ? mine : 'USD', // nobody sees RWF unless they chose it
     currencies: LIST.map((x) => ({ code: x[0], name: x[1], symbol: x[2], decimals: x[3], per_rwf: t[x[0]] / t.RWF })) }; };
   kit.currency = { list: LIST.map((x) => x[0]), fromRwf: (rwf, code) => { const { t } = table(); return Number(rwf) * t[code] / t.RWF; }, table };
+  // Text written by the server ("... RWF 1,234 ...") shown in the reader's own currency (only RWF-choosers see RWF)
+  kit.currency.localize = (userId, text) => {
+    if (typeof text !== 'string' || !text.includes('RWF')) return text;
+    let code = 'USD'; try { const r = db.prepare('SELECT currency FROM users WHERE id=?').get(userId); if (r && codes.has(r.currency)) code = r.currency; } catch { /* default */ }
+    if (code === 'RWF') return text; const meta = LIST.find((x) => x[0] === code); const { t } = table();
+    return text.replace(/RWF\s?(\d[\d,]*)/g, (m, n) => { const v = Number(n.replace(/,/g, '')) * t[code] / t.RWF; try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol', minimumFractionDigits: meta[3], maximumFractionDigits: meta[3] }).format(v); } catch { return code + ' ' + v.toFixed(meta[3]); } });
+  };
   route('GET', '/api/currency', { auth: false }, (c) => { let mine = null; if (c.user) { try { mine = db.prepare('SELECT currency FROM users WHERE id=?').get(c.user.id).currency; } catch { /* none */ } } return payload(mine); });
   route('PUT', '/api/me/currency', (c) => {
     const code = String(c.body.currency || '').toUpperCase(); if (!codes.has(code)) throw bad('Choose a currency from the list.');

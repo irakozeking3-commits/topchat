@@ -12,8 +12,8 @@ test('wrong current password -> 403 (not a session error); expired session -> 40
   const w = await call(jar, 'POST', '/api/auth/change-password', { current: 'wrong-wrong', password: 'Another-pass-1', next: 'Another-pass-1' }); assert.equal(w.status, 403, JSON.stringify(w.data));
   assert.equal((await call(jar, 'GET', '/api/wallet')).status, 200, 'still signed in');
   const sid = decodeURIComponent(jar.c.split('=')[1]); const now = Math.floor(Date.now() / 1000);
-  db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(now + 3600, sid); // an hour left of 30 days
-  const m = await call(jar, 'GET', '/api/wallet'); assert.equal(m.status, 200); assert.ok(db.prepare('SELECT expires_at e FROM sessions WHERE id=?').get(sid).e > now + 86400 * 29, 'session slid forward'); assert.match(jar.set, /Max-Age=2592000/, 'cookie lifetime refreshed too');
+  db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(now + 3600, sid); // an hour left of 365 days
+  const m = await call(jar, 'GET', '/api/wallet'); assert.equal(m.status, 200); assert.ok(db.prepare('SELECT expires_at e FROM sessions WHERE id=?').get(sid).e > now + 86400 * 364, 'session slid forward'); assert.match(jar.set, /Max-Age=31536000/, 'cookie lifetime refreshed too');
   db.prepare('UPDATE sessions SET expires_at=? WHERE id=?').run(now - 5, sid);
   const x = await call(jar, 'GET', '/api/wallet'); assert.equal(x.status, 401); assert.equal(x.data.code, 'session');
 });

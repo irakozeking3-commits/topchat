@@ -99,24 +99,24 @@
   TC.boost = async (t) => {
     let pr; try { pr = await TC.api.get('/api/ads/pricing'); } catch (x) { return TC.toast(x.message); }
     const fmt = t.format === 'video' ? 'video' : 'image'; let views = pr.packages[0].views; const price = h('div', { class: 'biz-quote' }); const e = h('div', { class: 'err', role: 'alert' });
-    const R = (n) => TC.fmt.rwf(n); const calc = () => { const p = (pr.packages.find((k) => k.views === views) || { [fmt]: { usd: Math.round(views / 1000 * pr.rates[fmt] * 100) / 100, rwf: Math.ceil(Math.round(views / 1000 * pr.rates[fmt] * 100) / 100 * pr.rates.usd_to_rwf) } })[fmt]; price.replaceChildren('Total: ', h('b', {}, R(p.rwf)), ' (US$ ' + p.usd + ')'); };
+    const R = (n) => TC.fmt.rwf(n); const calc = () => { const p = (pr.packages.find((k) => k.views === views) || { [fmt]: { usd: Math.round(views / 1000 * pr.rates[fmt] * 100) / 100, rwf: Math.ceil(Math.round(views / 1000 * pr.rates[fmt] * 100) / 100 * pr.rates.usd_to_rwf) } })[fmt]; price.replaceChildren('Total: ', h('b', {}, R(p.rwf))); };
     const pk = h('div', { class: 'mk-chips' }); const draw = () => { pk.replaceChildren(...pr.packages.map((p) => h('button', { type: 'button', class: 'mk-chip' + (views === p.views ? ' on' : ''), onclick: () => { views = p.views; draw(); calc(); } }, p.views.toLocaleString() + ' views'))); }; draw(); calc();
     const go = h('button', { class: 'btn primary', style: 'width:100%', onclick: async () => { go.disabled = true; e.textContent = '';
       try { const r = await TC.api.post('/api/ads/boost', { post_id: t.post_id, product_id: t.product_id, target_views: views }); m.close(); const c = r.campaign;
         if (await TC.pay({ purpose: 'ad', ref_id: c.id, amount_rwf: c.price_rwf, title: 'Pay to boost your ' + (t.label || 'item') })) TC.toast('Boost paid. It starts showing as a sponsored item now.'); else TC.toast('Boost saved. Pay from Ads manager > Campaigns to start it.');
       } catch (x) { e.textContent = x.message; go.disabled = false; } } }, 'Boost and pay');
-    const m = TC.modal('Boost your ' + (t.label || 'item'), h('div', {}, h('p', { class: 'muted small' }, 'Your ' + (t.label || 'item') + ' will appear as a sponsored item in other people\'s feeds. You pay once; only valid views count (not your own, repeats or bots).'), pk, price, e, go));
+    const m = TC.modal('Boost your ' + (t.label || 'item'), h('div', {}, pk, price, e, go));
   };
   // Stories: the first available ad for the n-th story (external first, then Tokpat campaigns), or null.
   TC.storyAdFor = async (n) => { for (const kind of TC.adsDue('stories', n)) { const a = await fillAd('stories', kind).catch(() => null); if (a) return a; } return null; };
 
   // =====================  /ads  =====================
-  const STATUS = { pending_review: ['In review', ''], approved: ['Ready — pay to start', 'ok'], active: ['Running', 'ok'], paused: ['Paused', ''], completed: ['Completed', ''], rejected: ['Rejected', 'bad'], ended: ['Ended', ''] };
+  const STATUS = { pending_review: ['Checking', ''], approved: ['Ready — pay to start', 'ok'], active: ['Running', 'ok'], paused: ['Paused', ''], completed: ['Completed', ''], rejected: ['Rejected', 'bad'], ended: ['Ended', ''] };
   page(/^\/ads$/, async (main) => {
     let tab = new URLSearchParams(location.search).get('tab') || 'campaigns'; const body = h('div', {});
     const tabs = h('div', { class: 'tabs' }, [['campaigns', 'Campaigns'], ['create', 'Create ad'], ['billing', 'Billing']].map(([k, l]) => h('button', { class: 'tab' + (k === tab ? ' on' : ''), 'data-k': k, onclick: () => { tab = k; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === k)); draw(); } }, l)));
     const draw = () => (tab === 'create' ? createTab(body, () => { tab = 'campaigns'; tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.k === tab)); draw(); }) : tab === 'billing' ? billingTab(body) : campaignsTab(body));
-    main.append(wrap(TC.pageHead('Ads manager', { fallback: '/home' }), h('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Reach people on Tokpat. You pay with MTN MoMo or Airtel Money only after your ad is approved, and only valid views count.'), tabs, body)); draw();
+    main.append(wrap(TC.pageHead('Ads manager', { fallback: '/home' }), document.createDocumentFragment(), tabs, body)); draw();
   }, 'Ads');
   async function campaignsTab(box) {
     box.replaceChildren(skeleton(1));
@@ -152,7 +152,7 @@
     const prodSel = h('select', { class: 'input' }, h('option', { value: '' }, 'Choose a product'), prods.map((p) => h('option', { value: p.id }, p.title))); const prev = h('div', { class: 'cprev' }); const e = h('div', { class: 'err', role: 'alert' }); const price = h('div', { class: 'biz-price' });
     const custom = h('input', { class: 'input', type: 'number', min: 1000, step: 1000, placeholder: 'Custom (multiple of 1,000)', oninput: () => { const v = Number(custom.value); if (v >= 1000 && v % 1000 === 0) { st.views = v; drawPkg(); calc(); } } });
     const pkgs = h('div', { class: 'mk-chips' }); const drawPkg = () => pkgs.replaceChildren(...pr.packages.map((p) => h('button', { class: 'mk-chip' + (st.views === p.views ? ' on' : ''), onclick: () => { st.views = p.views; custom.value = ''; drawPkg(); calc(); } }, TC.fmt.num(p.views))));
-    function calc() { const rate = pr.rates[st.format]; const usd = Math.round(st.views / 1000 * rate * 100) / 100; const rwf = Math.ceil(usd * pr.rates.usd_to_rwf); price.replaceChildren(h('b', {}, R(rwf)), h('span', { class: 'muted small' }, ` ≈ $${usd.toFixed(2)} at $${rate.toFixed(2)} per 1,000 valid views`)); }
+    function calc() { const rate = pr.rates[st.format]; const usd = Math.round(st.views / 1000 * rate * 100) / 100; const rwf = Math.ceil(usd * pr.rates.usd_to_rwf); price.replaceChildren(h('b', {}, R(rwf))); }
     const fmtBtns = h('div', { class: 'provs' }, ['image', 'video'].map((f) => h('button', { type: 'button', class: 'prov' + (st.format === f ? ' on' : ''), 'data-f': f, onclick: () => { st.format = f; st.media = null; prev.replaceChildren(); fmtBtns.querySelectorAll('.prov').forEach((b) => b.classList.toggle('on', b.dataset.f === f)); calc(); } }, f === 'image' ? 'Image ad' : 'Video ad')));
     const pickM = h('button', { class: 'dropzone', onclick: async () => { if (!conf.uploads) return toast('Ad media upload needs Supabase storage, which is not connected yet.'); const f = await TC.pickFile(st.format === 'image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4,video/webm'); if (!f) return; const pg = TC.progress('Uploading…'); prev.replaceChildren(pg.el); try { const u = await TC.upload(f, st.format, pg.set); st.media = u; prev.replaceChildren(st.format === 'image' ? h('img', { src: u.url, alt: '' }) : h('video', { src: u.url, controls: true, muted: true })); } catch (x) { prev.replaceChildren(); err(x); } } }, icon('image'), 'Choose ad media');
     const plc = h('div', { class: 'row', style: 'flex-wrap:wrap' }, pr.placements.map((p) => h('label', { class: 'check', style: 'color:var(--text)' }, h('input', { type: 'checkbox', checked: st.placements.has(p), onchange: (ev) => (ev.target.checked ? st.placements.add(p) : st.placements.delete(p)) }), p)));
@@ -161,11 +161,11 @@
     const go = h('button', { class: 'btn primary', style: 'width:100%', onclick: async () => { go.disabled = true; e.textContent = '';
       try { if (!st.media) throw new Error('Add your ad ' + st.format + ' first.'); if (!st.placements.size) throw new Error('Choose at least one placement.');
         await TC.api.post('/api/ads/campaigns', { format: st.format, media_id: st.media.media_id, title: title.value, body: text.value, target_views: st.views, placements: [...st.placements], ...(st.dest === 'product' ? { product_id: Number(prodSel.value) } : { link_url: link.value }) });
-        toast('Sent for review. You will be asked to pay after it is approved.'); done(); } catch (x) { e.textContent = x.message; go.disabled = false; } } }, 'Submit for review');
+        toast('Your ad is approved. Pay to start it.'); done(); } catch (x) { e.textContent = x.message; go.disabled = false; } } }, 'Create ad');
     drawPkg(); calc();
     box.replaceChildren(!conf.uploads ? h('p', { class: 'notice' }, 'Ad media upload needs Supabase storage. The administrator has not connected it yet, so ads cannot be created right now.') : null,
       h('div', { class: 'card' }, field('Format', fmtBtns), pickM, prev, field('Headline', title), field('Text', text), field('Destination', destSel), field('Link', link), field('Product', prodSel), field('Where should it appear?', plc),
-        field('Valid views', h('div', {}, pkgs, custom)), h('div', { class: 'biz-quote' }, 'Total to pay after approval: ', price), e, go), how);
+        field('Valid views', h('div', {}, pkgs, custom)), h('div', { class: 'biz-quote' }, 'Total: ', price), e, go), how);
     prodSel.parentNode.hidden = true;
   }
   async function billingTab(box) {
@@ -173,12 +173,12 @@
     try { const r = await TC.api.get('/api/ads/billing');
       box.replaceChildren(h('h3', {}, 'Payments'), r.payments.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Date', 'Campaign', 'Provider', 'Amount', 'Status', 'Receipt'].map((x) => h('th', {}, x)))), h('tbody', {}, r.payments.map((p) => h('tr', {}, h('td', {}, TC.fmt.dt(p.created_at)), h('td', {}, p.title || '#' + p.campaign_id), h('td', {}, p.provider.toUpperCase() + ' ••' + p.msisdn_last4), h('td', {}, R(p.amount_rwf)), h('td', {}, p.status), h('td', {}, p.receipt_no || '–')))))) : h('p', { class: 'muted' }, 'No payments yet.'),
         h('h3', {}, 'Refunds'), r.refunds.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Date', 'Campaign', 'Amount', 'Status', 'Reference'].map((x) => h('th', {}, x)))), h('tbody', {}, r.refunds.map((p) => h('tr', {}, h('td', {}, TC.fmt.dt(p.created_at)), h('td', {}, '#' + p.campaign_id), h('td', {}, R(p.amount_rwf)), h('td', {}, p.status), h('td', {}, p.reference || '–')))))) : h('p', { class: 'muted' }, 'No refunds.'),
-        h('p', { class: 'muted small' }, 'Refunds for undelivered views are reviewed and sent manually to your mobile-money number; this can take a few days.'));
+        document.createDocumentFragment());
     } catch (e) { box.replaceChildren(empty('Unavailable', e.message)); }
   }
 
   // =====================  /wallet  =====================
-  const APP = { pending: 'Waiting for admin review', approved: 'Approved', rejected: 'Not approved', suspended: 'Stopped by an administrator' };
+  const APP = { pending: 'Checking', approved: 'Approved', rejected: 'Not approved', suspended: 'Stopped by an administrator' };
 
   // Shared by the creator wallet and the owner wallet: pick a payout method, fill its fields, returns { node, get() }.
   TC.payoutForm = (methods) => {
@@ -201,10 +201,10 @@
         const e = h('div', { class: 'err' });
         const mon = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Creator monetization'), !m.enabled ? h('p', { class: 'notice' }, 'Monetization is paused by the administrator.') : null,
           a ? h('p', {}, h('span', { class: 'pill ' + (a.status === 'approved' ? 'ok' : a.status === 'pending' ? '' : 'bad') }, APP[a.status] || a.status), a.note ? h('span', { class: 'muted small' }, '  ' + a.note) : null) : null,
-          h('p', { class: 'muted small' }, `To apply you need ${TC.fmt.num(m.min_followers)} followers and ${TC.fmt.num(m.min_likes)} total likes on your posts. An administrator reviews every application.`), bar('Followers', m.followers, m.min_followers), bar('Likes', m.likes, m.min_likes), e,
+          bar('Followers', m.followers, m.min_followers), bar('Likes', m.likes, m.min_likes), e,
           (!a || a.status === 'rejected') ? h('button', { class: 'btn primary', disabled: !m.eligible || !m.enabled, onclick: async () => { try { await TC.api.post('/api/monetization/apply'); toast('Application sent'); load(); } catch (x) { e.textContent = x.message; } } }, m.eligible ? 'Apply for monetization' : 'Not eligible yet') : null);
         const amt = h('input', { class: 'input', type: 'number', step: 'any', min: 0, placeholder: 'Amount (' + TC.cur.code() + ')' }); const pw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: 'Your password' }); const we = h('div', { class: 'err' }); const pf = TC.payoutForm(w.methods);
-        const wd = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Wallet'), h('div', { class: 'biz-bal' }, R(w.balance_rwf)), h('p', { class: 'muted small' }, 'Your earnings: your share of ad revenue, tips and shop sales. Only you can withdraw this money, and it is paid automatically from the Tokpat account to the method you choose. No one has to approve it.'),
+        const wd = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Wallet'), h('div', { class: 'biz-bal' }, R(w.balance_rwf)), document.createDocumentFragment(),
           w.can_withdraw && pf.usable ? h('div', {}, pf.node, field('Amount', amt, 'Minimum ' + R(w.min_withdrawal_rwf)), field('Confirm with your password', pw), we,
             h('button', { class: 'btn primary', onclick: async (ev) => { we.textContent = ''; ev.target.disabled = true; try { await TC.api.post('/api/wallet/withdraw', { amount: TC.cur.parse(amt.value, w.balance_rwf), password: pw.value, ...pf.get() }); toast('Withdrawal started'); load(); } catch (x) { we.textContent = x.message; ev.target.disabled = false; } } }, 'Withdraw'))
             : w.can_withdraw ? pf.node : h('p', { class: 'notice' }, 'Withdrawals unlock when you are a monetized creator or have a shop.'));
@@ -218,7 +218,7 @@
   }, 'Wallet');
   TC.tipModal = (user) => {
     const amt = h('input', { class: 'input', type: 'number', step: 'any', min: 0, value: TC.cur.fromRwf(1000) }); const msg = h('input', { class: 'input', maxlength: 140, placeholder: 'Message (optional)' }); const e = h('div', { class: 'err' });
-    const m = TC.modal('Tip @' + user.username, h('div', {}, h('p', { class: 'muted small', style: 'margin-top:0' }, 'Send a tip with MTN MoMo or Airtel Money. The creator is credited only after the payment is confirmed.'), h('div', { class: 'mk-chips' }, [500, 1000, 5000].map((v) => h('button', { class: 'mk-chip', onclick: () => (amt.value = TC.cur.fromRwf(v)) }, R(v)))), field('Amount (' + TC.cur.code() + ')', amt), field('Message', msg), e,
+    const m = TC.modal('Tip @' + user.username, h('div', {}, document.createDocumentFragment(), h('div', { class: 'mk-chips' }, [500, 1000, 5000].map((v) => h('button', { class: 'mk-chip', onclick: () => (amt.value = TC.cur.fromRwf(v)) }, R(v)))), field('Amount (' + TC.cur.code() + ')', amt), field('Message', msg), e,
       h('button', { class: 'btn primary', onclick: async () => { try { const r = await TC.api.post('/api/tips', { username: user.username, amount: TC.cur.parse(amt.value), message: msg.value }); m.close(); if (await TC.pay({ purpose: 'tip', ref_id: r.tip.id, amount_rwf: r.tip.amount_rwf, title: 'Tip to @' + user.username })) toast('Tip sent. Thank you!'); } catch (x) { e.textContent = x.message; } } }, 'Continue to payment')));
   };
 
@@ -242,8 +242,7 @@
     const sendBtn = h('button', { class: 'btn primary', type: 'button', onclick: send }, 'Ask'); q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
     const chat = h('div', { class: 'card' }, log, cerr, h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, q, sendBtn));
     const tools = h('div', { hidden: true }, h('div', { class: 'card' }, field('What do you need?', taskSel), field('Language of the answer', langSel), h('div', { class: 'field' }, lbl, input), run), out);
-    const tab = (l, on) => h('button', { class: 'btn sm' + (on ? ' primary' : ''), type: 'button' }, l); const tc = tab('Ask a question', true), tt = tab('Writing tools', false); tc.onclick = () => { chat.hidden = false; tools.hidden = true; tc.classList.add('primary'); tt.classList.remove('primary'); }; tt.onclick = () => { chat.hidden = true; tools.hidden = false; tt.classList.add('primary'); tc.classList.remove('primary'); };
-    main.append(wrap(TC.pageHead('Tokpat Assistant', { fallback: '/home' }), h('p', { class: 'notice' }, PRIVACY), status, h('div', { class: 'row', style: 'gap:8px;margin-bottom:8px' }, tc, tt), chat, tools));
+    main.append(wrap(TC.pageHead('Tokpat Assistant', { fallback: '/home' }), h('p', { class: 'notice' }, PRIVACY), status, chat));
     TC.api.get('/api/ai/status').then((s) => { if (!s.configured) status.replaceWith(h('p', { class: 'notice' }, 'Tokpat AI is not configured yet. The administrator must add a Groq API key on the server.')); }).catch(() => {});
   }, 'AI');
   TC.aiButton = (getText, setText, task) => {

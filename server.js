@@ -262,7 +262,7 @@ function meOf(id) {
     avatar_url: u.avatar_url, role: u.role, is_private: !!u.is_private,
     shop_slug: (db.prepare('SELECT slug FROM shops WHERE owner_id=?').get(id) || {}).slug || null, cover_url: u.cover_url,
     appearance: getAppearance(id), is_owner: false,
-    prefs: { bg_kind: p.bg_kind, bg_value: p.bg_value, theme: p.theme, sidebar_collapsed: !!p.sidebar_collapsed, data_saver: !!p.data_saver, message_sound: !!p.message_sound, message_preview: !!p.message_preview, quiet_mode: !!p.quiet_mode } };
+    prefs: { bg_kind: p.bg_kind, bg_value: p.bg_value, theme: p.theme, sidebar_collapsed: !!p.sidebar_collapsed, data_saver: !!p.data_saver, message_sound: !!p.message_sound, message_preview: !!p.message_preview, quiet_mode: !!p.quiet_mode, sound_sent: !!p.sound_sent, sound_received: !!p.sound_received, sound_typing: !!p.sound_typing } };
 }
 route('GET', '/api/me', { auth: false }, (c) => ({ user: c.user ? meOf(c.user.id) : null }));
 function usernameProblem(name, selfId) {
@@ -316,7 +316,8 @@ route('PATCH', '/api/me', (c) => {
 });
 route('PATCH', '/api/me/prefs', (c) => {
   const allowed = { theme: (v) => (['dark', 'light', 'system'].includes(v) ? v : null), sidebar_collapsed: (v) => (v ? 1 : 0), data_saver: (v) => (v ? 1 : 0),
-    message_sound: (v) => (v ? 1 : 0), message_preview: (v) => (v ? 1 : 0), quiet_mode: (v) => (v ? 1 : 0) };
+    message_sound: (v) => (v ? 1 : 0), message_preview: (v) => (v ? 1 : 0), quiet_mode: (v) => (v ? 1 : 0),
+    sound_sent: (v) => (v ? 1 : 0), sound_received: (v) => (v ? 1 : 0), sound_typing: (v) => (v ? 1 : 0) };
   getPrefs(c.user.id);
   if (c.body.bg_kind !== undefined) {
     const kind = c.body.bg_kind; let val = '';
@@ -587,7 +588,7 @@ route('GET', '/api/explore', (c) => {
 route('GET', '/api/notifications', (c) => {
   const rows = db.prepare(`SELECT n.id, n.type, n.post_id, n.message, n.url, n.read, n.created_at, n.actor_id, u.username, u.full_name, u.avatar_url FROM notifications n
     LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 50`).all(c.user.id);
-  return { notifications: rows.map((r) => ({ ...r, verified: r.actor_id ? !!kit.isVerified(r.actor_id) : false, read: !!r.read, ...(r.type === 'follow' && r.actor_id ? { is_following: follows(c.user.id, r.actor_id), follows_me: follows(r.actor_id, c.user.id) } : {}) })), unread: db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(c.user.id).n };
+  return { notifications: rows.map((r) => ({ ...r, message: kit.currency && kit.currency.localize ? kit.currency.localize(c.user.id, r.message) : r.message, verified: r.actor_id ? !!kit.isVerified(r.actor_id) : false, read: !!r.read, ...(r.type === 'follow' && r.actor_id ? { is_following: follows(c.user.id, r.actor_id), follows_me: follows(r.actor_id, c.user.id) } : {}) })), unread: db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(c.user.id).n };
 });
 route('POST', '/api/notifications/read', (c) => {
   if (Array.isArray(c.body.ids) && c.body.ids.length) {

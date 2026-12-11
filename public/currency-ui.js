@@ -3,8 +3,8 @@
   const { h } = TC; const KEY = 'tc_cur'; let data = null;
   try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { data = null; }
   const by = () => Object.fromEntries(((data && data.currencies) || []).map((c) => [c.code, c]));
-  const code = () => (data && by()[data.mine] ? data.mine : 'RWF');
-  const cur = () => by()[code()] || { code: 'RWF', decimals: 0, per_rwf: 1, symbol: 'RWF' };
+  const code = () => (data && by()[data.mine] ? data.mine : 'USD'); // RWF is shown only to people who chose it
+  const cur = () => by()[code()] || { code: 'USD', decimals: 2, per_rwf: 1 / 1450, symbol: '$' };
   const round = (x, d) => { const m = Math.pow(10, d); return Math.round(x * m) / m; };
   const fromRwf = (n) => round(Number(n || 0) * cur().per_rwf, cur().decimals);
   const toRwf = (x) => Math.max(0, Math.round(Number(x || 0) / cur().per_rwf));
@@ -21,8 +21,8 @@
   TC.fmt.rwf = fmt;
   const save = (d) => { data = d; try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* ignore */ } };
   async function load() {
-    try { const d = await TC.api.get('/api/currency'); const before = code(); const guest = (() => { try { return localStorage.getItem('tc_cur_guest'); } catch { return null; } })();
-      if (!TC.state.me && guest && d.currencies.some((c) => c.code === guest)) d.mine = guest; save(d); if (before !== code() && TC.refreshPage) TC.refreshPage(); } catch { /* keep the cached table */ }
+    try { const hadData = !!data; const d = await TC.api.get('/api/currency'); const before = code(); const guest = (() => { try { return localStorage.getItem('tc_cur_guest'); } catch { return null; } })();
+      if (!TC.state.me && guest && d.currencies.some((c) => c.code === guest)) d.mine = guest; save(d); if ((before !== code() || !hadData) && TC.refreshPage) TC.refreshPage(); } catch { /* keep the cached table */ }
   }
   async function choose(c) {
     if (TC.state.me) { const d = await TC.api.put('/api/me/currency', { currency: c }); save(d); } else { try { localStorage.setItem('tc_cur_guest', c); } catch { /* ignore */ } save({ ...data, mine: c }); }

@@ -103,7 +103,7 @@
 
   // ---------- password reset ----------
   page(/^\/forgot$/, { title: 'Reset password' }, (root) => {
-    root.append(authForm('Reset your password', [h('p', { class: 'muted small', style: 'margin-top:0' }, 'Enter your email, username or phone number. No one has to approve this.'), TC.identifierField('identifier', 'Account')], 'Continue',
+    root.append(authForm('Reset your password', [document.createDocumentFragment(), TC.identifierField('identifier', 'Account')], 'Continue',
       async (fd, form) => {
         const ident = fd.get('identifier'); const r = await TC.api.post('/api/auth/forgot', { identifier: ident });
         if (r.mode === 'email') { form.replaceChildren(h('p', {}, 'If that account exists, we sent a reset link to its email. It works for 1 hour.'), TC.link('/login', { class: 'btn' }, 'Back to log in')); return; }
@@ -286,12 +286,12 @@
     const unameInput = h('input', { class: 'input', name: 'username', value: me.username, maxlength: 24, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', pattern: '[A-Za-z0-9_]{3,24}', oninput: () => { clearTimeout(unameTimer); const v = unameInput.value.trim(); if (v === me.username) { unameNote.textContent = ''; return; } unameNote.style.color = ''; unameNote.textContent = 'Checking…';
       unameTimer = setTimeout(async () => { try { const r = await TC.api.get('/api/username-available?u=' + encodeURIComponent(v)); if (unameInput.value.trim() !== v) return; unameNote.style.color = r.available ? 'var(--ok)' : 'var(--danger,#f87171)'; unameNote.textContent = r.available ? 'Available' : r.reason; } catch (x) { unameNote.textContent = x.message; } }, 350); } });
     const form = h('form', { onsubmit: async (e) => { e.preventDefault(); const fd = new FormData(form); msg.style.color = ''; try { const r = await TC.api.patch('/api/me', { username: fd.get('username').trim(), full_name: fd.get('full_name'), bio: fd.get('bio'), website: fd.get('website'), is_private: form.is_private.checked }); state.me = r.user; msg.style.color = 'var(--ok)'; msg.textContent = 'Saved'; } catch (x) { msg.textContent = x.message; } } },
-      f('full_name', 'Full name', me.full_name), h('div', { class: 'field' }, h('label', {}, 'Username'), unameInput, unameNote, h('div', { class: 'muted small' }, 'Shown as your main name on your profile. Your old profile link keeps redirecting to the new one.')), f('bio', 'Bio', me.bio, true), f('website', 'Website (https://…)', me.website),
+      f('full_name', 'Full name', me.full_name), h('div', { class: 'field' }, h('label', {}, 'Username'), unameInput, unameNote, document.createDocumentFragment()), f('bio', 'Bio', me.bio, true), f('website', 'Website (https://…)', me.website),
       h('label', { class: 'check', style: 'color:var(--text);margin-bottom:12px' }, h('input', { type: 'checkbox', name: 'is_private', checked: me.is_private }), h('span', {}, 'Private account', h('div', { class: 'muted small' }, 'Only followers can see your posts.'))), msg, h('button', { class: 'btn primary', type: 'submit' }, 'Save profile'));
 
     const BGS = [['default', 'Tokpat'], ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['snap', 'Snap'], ['ocean', 'Ocean'], ['midnight', 'Midnight'], ['rose', 'Rose'], ['forest', 'Forest']];
     const curBg = p.bg_kind === 'preset' ? p.bg_value : p.bg_kind === 'image' ? 'image' : 'default';
-    const bgGrid = h('div', {}, TC.link('/appearance', { class: 'btn primary' }, 'Choose theme & background'), h('p', { class: 'muted small' }, 'Pick from 30+ built-in images (landscapes, abstract, animated, dark, light), your own colours, or upload a photo.'));
+    const bgGrid = h('div', {}, TC.link('/appearance', { class: 'btn primary' }, 'Choose theme & background'), document.createDocumentFragment());
     const pwMsg = h('div', { class: 'err' }); const pwForm = h('form', { onsubmit: async (e) => { e.preventDefault(); const fd = new FormData(pwForm); pwMsg.style.color = '';
       try { await TC.api.post('/api/auth/change-password', { current: fd.get('current'), next: fd.get('next') }); pwMsg.style.color = 'var(--ok)'; pwMsg.textContent = 'Password changed. Other devices were signed out.'; pwForm.reset(); } catch (x) { pwMsg.textContent = x.message; } } },
       f2('current', 'Current password'), f2('next', 'New password (10+ characters)'), pwMsg, h('button', { class: 'btn', type: 'submit' }, 'Change password'));
@@ -300,25 +300,25 @@
     TC.api.get('/api/me/recovery-codes').then((r) => { rcBox.dataset.n = r.remaining; rcInfo.textContent = r.remaining ? `${r.remaining} unused recovery codes.` : 'You have no recovery codes yet.'; }).catch(() => {});
     const rcInfo = h('div', { class: 'muted small' }, '');
     const rcGo = h('button', { class: 'btn', type: 'button', onclick: async () => { rcMsg.textContent = ''; try { const r = await TC.api.post('/api/me/recovery-codes', { password: rcPw.value }); rcPw.value = ''; rcBox.replaceChildren(h('p', { class: 'notice' }, 'Save these codes now. They are shown only once. Each works one time to reset your password without email.'), h('pre', { style: 'user-select:all;white-space:pre-wrap' }, r.codes.join('\n')), h('button', { class: 'btn sm', type: 'button', onclick: () => { try { navigator.clipboard.writeText(r.codes.join('\n')); toast('Copied'); } catch { /* */ } } }, 'Copy')); rcInfo.textContent = '8 unused recovery codes.'; } catch (x) { rcMsg.textContent = x.message; } } }, 'Create new recovery codes');
-    const rcCard = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Account recovery'), h('p', { class: 'muted small' }, 'If you forget your password you can reset it yourself with a recovery code, without waiting for anyone.'), rcInfo, rcBox, h('div', { class: 'field' }, h('label', {}, 'Confirm with your password'), rcPw), rcMsg, rcGo);
+    const rcCard = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Account recovery'), document.createDocumentFragment(), rcInfo, rcBox, h('div', { class: 'field' }, h('label', {}, 'Confirm with your password'), rcPw), rcMsg, rcGo);
     const pw = h('input', { class: 'input', type: 'password', placeholder: 'Your password', 'aria-label': 'Password to confirm deletion' });
     main.append(wrap(TC.pageHead('Settings', { fallback: '/home' }),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Profile'), form),
       TC.contactCard ? TC.contactCard() : null, rcCard,
       h('div', { class: 'card row' }, h('div', { class: 'grow' }, h('b', {}, 'Get verified'), h('div', { class: 'muted small' }, 'Blue tick for large accounts or $2/month.')), TC.link('/verified', { class: 'btn' }, 'Open')),
       TC.installCard ? TC.installCard() : null,
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Profile photo & cover'), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Open your profile and tap the camera icon on your photo or cover to change them.'), h('button', { class: 'btn', onclick: () => TC.nav('/u/' + me.username) }, 'Go to my profile')),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Profile photo & cover'), document.createDocumentFragment(), h('button', { class: 'btn', onclick: () => TC.nav('/u/' + me.username) }, 'Go to my profile')),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Background'), h('p', { class: 'muted small', style: 'margin-top:0' }, 'Pick the default Tokpat colours, a colour mix, or use your own image.'), bgGrid),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Password'), pwForm),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Creator & business'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, TC.link('/wallet', { class: 'btn' }, 'Wallet & monetization'), TC.link('/ads', { class: 'btn' }, 'Ads manager'), TC.link('/sell', { class: 'btn' }, 'Seller dashboard'), TC.link('/ai', { class: 'btn' }, 'AI assistant'))),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Language'), h('p', { class: 'muted small' }, 'Choose the language of the whole app. Your choice is saved to your account.'), TC.i18n ? TC.i18n.button() : null),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Language'), document.createDocumentFragment(), TC.i18n ? TC.i18n.button() : null),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Appearance & data'),
         h('div', { class: 'row', style: 'margin-bottom:8px' }, ['dark', 'light'].map((t) => h('button', { class: 'btn' + (p.theme === t ? ' primary' : ''), onclick: () => { TC.setPref({ theme: t }).then(() => TC.render()); } }, t === 'dark' ? 'Dark' : 'Light'))),
         toggle('Data saver / Lite mode', 'data_saver', 'Turns off animations and blur effects.')),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Messages & notifications'),
-        toggle('Quiet mode', 'quiet_mode', 'Hide pop-up alerts. Unread badges still update.'), toggle('Message sound', 'message_sound'), toggle('Show message previews in alerts', 'message_preview')),
+        toggle('Quiet mode', 'quiet_mode', 'Hide pop-up alerts. Unread badges still update.'), toggle('Message sound', 'message_sound'), toggle('Show message previews in alerts', 'message_preview'), toggle('Sound when I send a message', 'sound_sent'), toggle('Sound when I receive a message', 'sound_received'), toggle('Typing sound (a tick for every letter)', 'sound_typing')),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Account'),
-        h('p', { class: 'muted small' }, 'Active-session management, email verification, two-factor sign-in and data export are not built yet.'),
+        document.createDocumentFragment(),
         h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('button', { class: 'btn', onclick: async () => { if (!confirm('Deactivate your account? You can come back by logging in again.')) return; try { await TC.api.post('/api/me/deactivate'); TC.messenger.stop(); state.me = null; TC.nav('/'); } catch (e) { err(e); } } }, 'Deactivate account'),
           h('button', { class: 'btn', onclick: () => TC.switchAccount && TC.switchAccount() }, 'Switch account'), h('button', { class: 'btn', onclick: () => TC.logout() }, 'Log out')),
         h('h4', { style: 'margin-bottom:6px;color:var(--danger)' }, 'Delete account permanently'), h('div', { class: 'row' }, pw, h('button', { class: 'btn danger', onclick: async () => {
