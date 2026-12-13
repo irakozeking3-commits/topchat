@@ -27,8 +27,10 @@ module.exports = (kit) => {
     const a = app(c.user.id);
     if (a && ['pending', 'approved'].includes(a.status)) throw new HttpError(409, a.status === 'pending' ? 'Your application is already waiting for review.' : 'You are already approved.');
     if (a && a.status === 'suspended') throw forbidden('Monetization is suspended for your account.');
-    db.prepare(`INSERT INTO monetization_applications(user_id,status,followers,likes,note,applied_at,reviewed_at) VALUES (?, 'pending', ?, ?, NULL, unixepoch(), NULL)
-      ON CONFLICT(user_id) DO UPDATE SET status='pending', followers=excluded.followers, likes=excluded.likes, note=NULL, applied_at=unixepoch(), reviewed_at=NULL`).run(c.user.id, st.followers, st.likes);
+    // Automatic review: the requirements were checked above, so an eligible creator is approved at once (no administrator step).
+    db.prepare(`INSERT INTO monetization_applications(user_id,status,followers,likes,note,applied_at,reviewed_at) VALUES (?, 'approved', ?, ?, NULL, unixepoch(), unixepoch())
+      ON CONFLICT(user_id) DO UPDATE SET status='approved', followers=excluded.followers, likes=excluded.likes, note=NULL, applied_at=unixepoch(), reviewed_at=unixepoch()`).run(c.user.id, st.followers, st.likes);
+    notifySystem(c.user.id, 'monetization', 'Monetization is on. You can now receive tips and withdraw earnings.', '/wallet');
     return { application: app(c.user.id) };
   });
 

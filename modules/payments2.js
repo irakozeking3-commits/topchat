@@ -12,7 +12,7 @@ module.exports = (kit) => {
     bank: () => !!(env.BANK_ACCOUNT_NUMBER && env.BANK_ACCOUNT_NAME && env.BANK_NAME),
   };
   const flwCur = () => (env.FLW_CURRENCY || 'RWF').toUpperCase(); const flwRate = () => (flwCur() === 'RWF' ? 1 : Number(env.FLW_RWF_PER_UNIT) || 0);
-  const labels = { paypal: 'PayPal', stripe: 'Credit / debit card', flutterwave: 'Flutterwave (card, bank, mobile money)', bank: 'Bank transfer' };
+  const labels = { paypal: 'PayPal', stripe: 'Credit / debit card', flutterwave: 'More ways to pay (mobile money, card, bank)', bank: 'Bank transfer' };
   const needs = { paypal: 'PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and FX_RWF_PER_USD', stripe: 'STRIPE_SECRET_KEY and FX_RWF_PER_USD', flutterwave: 'FLW_SECRET_KEY', bank: 'BANK_NAME, BANK_ACCOUNT_NAME and BANK_ACCOUNT_NUMBER' };
   const prev = kit.features.payments; kit.features.payments = () => ({ ...prev(), paypal: on.paypal(), stripe: on.stripe(), flutterwave: on.flutterwave(), bank: on.bank() });
   const prevI = kit.integrations.payments; kit.integrations.payments = () => ({ ...prevI(), paypal: { configured: on.paypal(), env: env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox' }, stripe: { configured: on.stripe() }, flutterwave: { configured: on.flutterwave(), currency: flwCur() }, bank: { configured: on.bank() }, fx_rwf_per_usd: fx() || null });

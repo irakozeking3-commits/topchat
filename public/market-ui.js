@@ -40,7 +40,7 @@
       sections.hidden = Object.values(f).some(Boolean); results.hidden = false; if (reset) { offset = 0; resGrid.replaceChildren(skeleton(1)); }
       try { const r = await TC.api.get(`/api/market/products?${qs()}&offset=${offset}`); if (reset) resGrid.replaceChildren();
         if (r.products.length) resGrid.append(grid(r.products)); else if (reset) resGrid.append(empty('No products found', 'Try different words or clear the filters.', h('button', { class: 'btn', onclick: clear }, 'Clear filters')));
-        offset = r.next_offset || 0; more.hidden = !r.next_offset; } catch (e) { resGrid.replaceChildren(empty('Could not search', e.message)); }
+        offset = r.next_offset || 0; more.hidden = !r.next_offset; } catch (e) { resGrid.replaceChildren(TC.errState('Could not search', e)); }
     }
     const NAMES = { q: 'Search', category: 'Category', brand: 'Brand', condition: 'Condition', location: 'Location', country: 'Country', place: 'Place', min: 'Min', max: 'Max', sort: 'Sort', days: 'Added', in_stock: 'Availability', shop: 'Shop' };
     function drawActive() { active.replaceChildren(...Object.entries(f).filter(([, v]) => v).map(([k, v]) => h('button', { class: 'mk-chip on', 'aria-label': 'Remove filter ' + NAMES[k], onclick: () => { f[k] = ''; if (k === 'q') search.value = ''; fill(); run(true); } }, `${NAMES[k]}: ${k === 'category' ? catName(v) : k === 'days' ? 'last ' + v + ' days' : k === 'in_stock' ? 'In stock' : v} ✕`)), searching() ? h('button', { class: 'btn sm', onclick: clear }, 'Reset all') : null); }
@@ -73,12 +73,12 @@
       const sec = (t, list, extra) => (list && list.length ? h('section', { class: 'mk-sec' }, h('div', { class: 'row' }, h('h3', {}, t), h('div', { class: 'grow' }), extra || null), grid(list)) : null);
       const catGrid = h('section', { class: 'mk-sec' }, h('h3', {}, 'Shop by category'), h('div', { class: 'mk-cats' }, tree.map((x) => h('button', { class: 'mk-cat', type: 'button', 'aria-label': `${x.name}, ${x.count} products`, onclick: () => { f.category = x.slug; fill(); run(true); } }, h('span', { class: 'ic', 'aria-hidden': 'true' }, x.icon || '🛍️'), h('b', {}, x.name), h('span', { class: 'muted small' }, x.count + (x.count === 1 ? ' product' : ' products'))))));
       const nearPick = h('select', { class: 'input', style: 'max-width:200px', 'aria-label': 'Choose your area', onchange: (e) => { try { e.target.value ? localStorage.setItem('tc_near', e.target.value) : localStorage.removeItem('tc_near'); } catch { /* */ } TC.render(); } }, h('option', { value: '' }, 'Show products near me…'), locs.map((l) => h('option', { value: l, selected: l === near }, l)));
-      const nearSec = near ? sec('Near ' + near, hm.nearby, h('button', { class: 'btn sm', onclick: () => { try { localStorage.removeItem('tc_near'); } catch { /* */ } TC.render(); } }, 'Turn off')) : h('section', { class: 'mk-sec' }, h('div', { class: 'row' }, h('h3', {}, 'Nearby products'), h('div', { class: 'grow' }), nearPick), h('p', { class: 'muted small', style: 'margin:0' }, 'Optional: choose your area to see products listed near you. Tokpat does not track your GPS location.'));
+      const nearSec = near ? sec('Near ' + near, hm.nearby, h('button', { class: 'btn sm', onclick: () => { try { localStorage.removeItem('tc_near'); } catch { /* */ } TC.render(); } }, 'Turn off')) : h('section', { class: 'mk-sec' }, h('div', { class: 'row' }, h('h3', {}, 'Nearby products'), h('div', { class: 'grow' }), nearPick), document.createDocumentFragment());
       const allShops = (hm.shops || []).length ? h('section', { class: 'mk-sec' }, h('h3', {}, 'Shops and sellers'), h('div', { class: 'mk-chips' }, hm.shops.map(shopCard))) : null;
       sections.replaceChildren(catGrid, sec('Featured products', hm.featured), sec('Recommended for you', hm.recommended), sec('Popular products', hm.popular), sec('Recently added', hm.recent), nearSec, allShops, sec('Deals', hm.deals), sec('Trending', hm.trending),
         h('section', { class: 'mk-sec' }, h('div', { class: 'row' }, h('h3', {}, 'Saved products'), h('div', { class: 'grow' }), TC.link('/marketplace/favorites', { class: 'btn sm' }, 'Open saved'))));
       const ids = recent.get(); if (ids.length) { const rv = await TC.api.post('/api/market/products/batch', { ids }); if (rv.products.length) sections.insertBefore(sec('Recently viewed', rv.products), sections.children[1]); }
-    } catch (e) { sections.replaceChildren(empty('Marketplace unavailable', e.message)); }
+    } catch (e) { sections.replaceChildren(TC.errState('Marketplace unavailable', e)); }
   }, 'Marketplace');
   // ---------- compare ----------
   page(/^\/marketplace\/compare$/, async (main) => {
@@ -86,11 +86,11 @@
     const ids = cmp.get(); if (!ids.length) return box.replaceChildren(TC.pageHead('Compare products', { fallback: '/marketplace' }), empty('Nothing to compare', 'Tap "+ Compare" on up to 3 products.', TC.link('/marketplace', { class: 'btn primary' }, 'Browse products')));
     try { const r = await TC.api.post('/api/market/products/batch', { ids }); const ps = r.products; const rows = [['Price', (p) => R(p.price_rwf)], ['Condition', (p) => COND[p.condition]], ['Brand', (p) => p.brand || '—'], ['Category', (p) => (p.category ? p.category.name : '—')], ['Availability', (p) => (p.available ? 'In stock (' + p.stock + ')' : 'Sold out')], ['Rating', (p) => (p.rating ? '★ ' + p.rating + ' (' + p.review_count + ')' : 'No reviews')], ['Seller', (p) => p.shop.name + (p.shop.verified ? ' ✓' : '')], ['Location', (p) => p.location || '—'], ['Delivery', (p) => p.delivery_info || '—']];
       box.replaceChildren(TC.pageHead('Compare products', { fallback: '/marketplace' }), h('div', { class: 'tablewrap' }, h('table', { class: 'table cmp' }, h('thead', {}, h('tr', {}, h('th', {}), ps.map((p) => h('th', {}, TC.link('/product/' + p.id, {}, p.image ? h('img', { src: p.image, alt: '', style: 'width:80px;height:80px;object-fit:cover;border-radius:10px;display:block' }) : null, p.title), h('button', { class: 'btn sm', onclick: () => { cmp.toggle(p.id); TC.render(); } }, 'Remove')))), ), h('tbody', {}, rows.map(([l, fn]) => h('tr', {}, h('th', { scope: 'row' }, l), ps.map((p) => h('td', {}, fn(p)))))))));
-    } catch (e) { box.replaceChildren(empty('Could not load', e.message)); }
+    } catch (e) { box.replaceChildren(TC.errState('Could not load', e)); }
   }, 'Compare products');
   page(/^\/marketplace\/favorites$/, async (main) => {
     const box = wrap(TC.pageHead('Favorites', { fallback: '/marketplace' }), skeleton(1)); main.append(box);
-    try { const r = await TC.api.get('/api/market/wishlist'); box.replaceChildren(TC.pageHead('Favorites', { fallback: '/marketplace' }), r.products.length ? grid(r.products) : empty('No favorites yet', 'Tap the heart on a product to save it.')); } catch (e) { box.append(empty('Unavailable', e.message)); }
+    try { const r = await TC.api.get('/api/market/wishlist'); box.replaceChildren(TC.pageHead('Favorites', { fallback: '/marketplace' }), r.products.length ? grid(r.products) : empty('No favorites yet', 'Tap the heart on a product to save it.')); } catch (e) { box.append(TC.errState('Unavailable', e)); }
   }, 'Favorites');
 
   // ---------- /product/:id ----------
@@ -108,7 +108,7 @@
       const custom = h('input', { class: 'input', placeholder: 'Write to the seller…', maxlength: 500, 'aria-label': 'Message to seller', onkeydown: (e) => { if (e.key === 'Enter' && custom.value.trim()) { ask('custom', custom.value.trim()); custom.value = ''; } } });
       const chat = h('div', { class: 'card mk-chat' }, h('h4', {}, icon('message'), 'Chat with the seller'), h('div', { class: 'mk-chips' },
         [['available', 'Is it available?'], ['negotiable', 'Is the price negotiable?'], ['delivery', 'Do you deliver?']].map(([k, l]) => h('button', { class: 'mk-chip', onclick: () => ask(k) }, l))),
-        h('div', { class: 'row' }, custom, h('button', { class: 'btn primary sm', onclick: () => { if (custom.value.trim()) { ask('custom', custom.value.trim()); custom.value = ''; } } }, 'Send')), h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'The product card is attached automatically. The chat opens here — you stay on this page.'));
+        h('div', { class: 'row' }, custom, h('button', { class: 'btn primary sm', onclick: () => { if (custom.value.trim()) { ask('custom', custom.value.trim()); custom.value = ''; } } }, 'Send')), document.createDocumentFragment());
       const owner = r.is_owner; const wish = h('button', { class: 'btn' + (p.wished ? ' primary' : ''), onclick: async () => { const was = p.wished; try { await (was ? TC.api.del : TC.api.post)('/api/market/wishlist/' + p.id); p.wished = !was; wish.classList.toggle('primary', p.wished); wish.lastChild.textContent = p.wished ? 'Saved' : 'Save'; } catch (e) { err(e); } } }, icon('heart'), p.wished ? 'Saved' : 'Save');
       let reviewBox = null;
       if (r.can_review_order_id) reviewBox = reviewForm(p.id, r.can_review_order_id);
@@ -123,7 +123,7 @@
         h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, `Reviews (${p.review_count})`), reviewBox, r.reviews.length ? r.reviews.map((v) => h('div', { class: 'mk-rev' }, TC.stars(v.rating), h('b', {}, ' ' + v.username), h('span', { class: 'muted small' }, ' · verified purchase · ' + TC.ago(v.created_at)), v.body ? h('p', { style: 'margin:4px 0' }, v.body) : null)) : h('p', { class: 'muted' }, 'No reviews yet. Only buyers with a delivered order can review.'))));
       const more = (t, list) => (list && list.length ? h('section', { class: 'mk-sec', style: 'margin-top:18px' }, h('h3', {}, t), grid(list)) : null);
       box.append(more('More from ' + p.shop.name, r.seller_products), more('Related products', r.related), cmpBar());
-    } catch (e) { box.replaceChildren(TC.back('/marketplace'), empty('Product unavailable', e.message)); }
+    } catch (e) { box.replaceChildren(TC.back('/marketplace'), TC.errState('Product unavailable', e)); }
   }, 'Product');
   function offerDlg(p) { const amt = h('input', { class: 'input', type: 'number', min: 0, step: 'any', inputmode: 'decimal', 'aria-label': 'Your offer in ' + TC.cur.code(), placeholder: 'e.g. ' + TC.cur.fromRwf(p.price_rwf * 0.9) }); const msg = h('input', { class: 'input', maxlength: 300, placeholder: 'Message to the seller (optional)', 'aria-label': 'Message' }); const e = h('div', { class: 'err', role: 'alert' });
     const m = TC.modal('Make an offer', h('div', {}, h('p', { class: 'muted small', style: 'margin-top:0' }, 'Listed price: ' + R(p.price_rwf) + '. If the seller accepts, they will message you to complete the deal. Your offer does not change the listed price or reserve the item.'), h('div', { class: 'field' }, h('label', {}, 'Your offer (' + TC.cur.code() + ')'), amt), msg, e, h('button', { class: 'btn primary', style: 'margin-top:10px;width:100%', onclick: async () => { try { await TC.api.post(`/api/market/products/${p.id}/offers`, { amount_rwf: TC.cur.parse(amt.value), message: msg.value }); m.close(); toast('Offer sent to the seller'); TC.render(); } catch (x) { e.textContent = x.message; } } }, 'Send offer'))); }
@@ -142,7 +142,7 @@
           h('div', { class: 'row', style: 'flex-wrap:wrap' }, s.rating ? h('span', {}, TC.stars(s.rating), ` ${s.rating} (${s.review_count})`) : h('span', { class: 'muted small' }, 'No reviews yet'), h('span', { class: 'muted small' }, s.completed_orders + ' completed orders'),
             s.is_owner ? TC.link('/sell', { class: 'btn sm' }, 'Manage shop') : h('button', { class: 'btn sm', onclick: () => TC.messenger.openWith(s.owner.username) }, icon('message'), 'Message seller')), s.policies ? h('p', { class: 'muted small' }, 'Policies: ' + s.policies) : null, h('p', { class: 'muted small' }, r.note))),
         h('h3', {}, 'Products'), r.products.length ? grid(r.products) : empty('No products yet', ''));
-    } catch (e) { box.replaceChildren(TC.back('/marketplace'), empty('Shop unavailable', e.message)); }
+    } catch (e) { box.replaceChildren(TC.back('/marketplace'), TC.errState('Shop unavailable', e)); }
   }, 'Shop');
 
   // ---------- /cart ----------
@@ -152,7 +152,7 @@
       try {
         const r = await TC.api.get('/api/market/cart'); const head = TC.pageHead('Your cart', { fallback: '/marketplace' });
         if (!r.groups.length) return box.replaceChildren(head, empty('Your cart is empty', 'Find something you like in the marketplace.', TC.link('/marketplace', { class: 'btn primary' }, 'Browse products')));
-        box.replaceChildren(head, h('p', { class: 'muted small' }, 'Sending a purchase request does not charge you. The seller accepts or declines first. After acceptance you pay with MTN MoMo or Airtel Money.'), ...r.groups.map((g) => {
+        box.replaceChildren(head, document.createDocumentFragment(), ...r.groups.map((g) => {
           const addr = h('textarea', { class: 'input', placeholder: 'Delivery address (area, street, landmark)', maxlength: 300 }); const phone = h('input', { class: 'input', type: 'tel', placeholder: 'Contact phone e.g. 0788 123 456', value: '' }); const note = h('input', { class: 'input', placeholder: 'Note to seller (optional)', maxlength: 200 }); const e = h('div', { class: 'err' });
           const go = h('button', { class: 'btn primary', disabled: g.problems.length > 0, onclick: async () => { go.disabled = true; e.textContent = ''; try { await TC.api.post('/api/market/checkout', { shop_id: g.shop.id, address: addr.value, phone: phone.value, note: note.value }); toast('Request sent to the seller'); TC.nav('/orders'); } catch (x) { e.textContent = x.message; go.disabled = false; } } }, 'Send purchase request · ' + R(g.total_rwf));
           return h('div', { class: 'card' }, h('div', { class: 'row' }, TC.link('/shop/' + g.shop.slug, {}, h('b', {}, g.shop.name))),
@@ -161,7 +161,7 @@
               h('b', {}, R(it.line_total_rwf)), h('button', { class: 'icon-btn', 'aria-label': 'Remove', onclick: async () => { await TC.api.del('/api/market/cart/' + p.id).catch(err); load(); } }, icon('trash'))); }),
             g.problems.map((x) => h('div', { class: 'notice' }, x)), h('div', { class: 'field', style: 'margin-top:10px' }, addr), h('div', { class: 'row', style: 'flex-wrap:wrap' }, phone, note), e, go);
         }));
-      } catch (e) { box.replaceChildren(empty('Cart unavailable', e.message)); }
+      } catch (e) { box.replaceChildren(TC.errState('Cart unavailable', e)); }
     } load();
   }, 'Cart');
 
@@ -185,7 +185,7 @@
       if (o.can.pay) acts.push(h('button', { class: 'btn primary sm', onclick: async () => { if (await TC.pay({ purpose: 'order', ref_id: o.id, amount_rwf: o.total_rwf, title: 'Pay order #' + o.id })) reload(); } }, 'Pay ' + R(o.total_rwf)));
       if (o.can.confirm) acts.push(act('Confirm received', () => post('confirm'), 'primary'));
       if (o.can.dispute) acts.push(h('button', { class: 'btn sm danger', onclick: () => { const sel = h('select', { class: 'input' }, [['not_received', 'I did not receive it'], ['not_as_described', 'Not as described'], ['damaged', 'Damaged or broken']].map(([v, l]) => h('option', { value: v }, l))); const ta = h('textarea', { class: 'input', placeholder: 'What happened?', maxlength: 400 }); const e = h('div', { class: 'err' });
-        const m = TC.modal('Report a problem', h('div', {}, h('p', { class: 'muted small' }, 'Your money stays held. The seller has a few days to answer. If it is not solved, you are refunded to your wallet automatically.'), sel, ta, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await post('dispute', { reason: sel.value, detail: ta.value }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Send report'))); } }, 'Report a problem'));
+        const m = TC.modal('Report a problem', h('div', {}, document.createDocumentFragment(), sel, ta, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await post('dispute', { reason: sel.value, detail: ta.value }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Send report'))); } }, 'Report a problem'));
       if (o.can.withdraw_dispute) acts.push(act('Problem solved: withdraw report', () => post('dispute-withdraw')));
       if (o.can.cancel) acts.push(act('Cancel', async () => { if (await TC.confirm('Cancel order?', o.status === 'paid' ? 'You already paid. You will be refunded to your Tokpat wallet right away.' : 'This cancels your request.', 'Cancel order', true)) await post('cancel'); }));
       if (o.can.return) acts.push(h('button', { class: 'btn sm', onclick: () => ask('Request a return', 'Why do you want to return it?', 'reason', (v) => post('return', { reason: v })) }, 'Request return'));
@@ -194,7 +194,7 @@
     } else {
       if (o.can.accept) acts.push(h('button', { class: 'btn primary sm', onclick: () => ask('Accept request', 'Note for the buyer (optional, e.g. delivery time)', 'note', (v) => post('accept', { note: v })) }, 'Accept'), h('button', { class: 'btn sm danger', onclick: () => ask('Decline request', 'Reason (optional)', 'note', (v) => post('reject', { note: v })) }, 'Decline'));
       if (o.can.ship) acts.push(h('button', { class: 'btn primary sm', onclick: () => ask('Mark as shipped', 'Tracking or delivery note', 'note', (v) => post('ship', { note: v })) }, 'Mark shipped'));
-      if (o.can.complete) acts.push(h('button', { class: 'btn sm', onclick: () => { const inp = h('input', { class: 'input', inputmode: 'numeric', maxlength: 6, placeholder: '6-digit code from the buyer' }); const e = h('div', { class: 'err' }); const m = TC.modal('Complete delivery', h('div', {}, h('p', { class: 'muted small' }, 'When the buyer has the goods, they read you their delivery code. Enter it to get paid at once.'), inp, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await post('complete', { code: inp.value }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Complete and get paid'))); } }, 'Enter delivery code'));
+      if (o.can.complete) acts.push(h('button', { class: 'btn sm', onclick: () => { const inp = h('input', { class: 'input', inputmode: 'numeric', maxlength: 6, placeholder: '6-digit code from the buyer' }); const e = h('div', { class: 'err' }); const m = TC.modal('Complete delivery', h('div', {}, document.createDocumentFragment(), inp, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await post('complete', { code: inp.value }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Complete and get paid'))); } }, 'Enter delivery code'));
       if (o.can.cancel_paid) acts.push(act('Cancel and refund', async () => { if (await TC.confirm('Cancel this order?', 'The buyer is refunded to their wallet.', 'Cancel order', true)) await post('seller-cancel'); }));
       if (o.can.reply_dispute) acts.push(h('button', { class: 'btn sm danger', onclick: () => { const ta = h('textarea', { class: 'input', placeholder: 'Your reply', maxlength: 400 }); const e = h('div', { class: 'err' }); const m = TC.modal('Answer the buyer’s report', h('div', {}, ta, e, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => { try { await post('dispute-reply', { message: ta.value }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Send reply'), h('button', { class: 'btn', style: 'margin:10px 0 0 8px', onclick: async () => { try { await post('dispute-reply', { refund: true }); m.close(); reload(); } catch (x) { e.textContent = x.message; } } }, 'Refund the buyer'))); } }, 'Answer report'));
       if (o.can.decide_return) acts.push(act('Approve return', () => post('return-decision', { approve: true })), act('Decline return', () => post('return-decision', { approve: false })));
@@ -228,7 +228,7 @@
           h('h3', {}, 'Products'), r.products.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Product', 'Price (' + TC.cur.code() + ')', 'Stock', 'Views', 'Saves', 'Sold', ''].map((x) => h('th', {}, x)))), h('tbody', {}, r.products.map((p) => prow(p, load))))) : empty('No products yet', 'Add your first product to start selling.', TC.link('/sell/new', { class: 'btn primary' }, 'Add product')),
           h('h3', {}, 'Price offers'), offersBox,
           h('h3', {}, 'Customer inquiries'), r.inquiries.length ? h('div', { class: 'card' }, r.inquiries.map((q) => h('button', { class: 'conv', onclick: () => TC.messenger.openConv(q.conversation_id, { floating: true }) }, h('div', { class: 'meta' }, h('div', { class: 'nm' }, q.username + ' · ' + (q.product_title || 'product')), h('div', { class: 'pv' }, q.body || '📎')), h('span', { class: 'small muted' }, TC.ago(q.created_at))))) : h('p', { class: 'muted' }, 'No inquiries yet. Buyers who tap "Chat with the seller" appear here.'));
-      } catch (e) { box.replaceChildren(empty('Unavailable', e.message)); }
+      } catch (e) { box.replaceChildren(TC.errState('Unavailable', e)); }
     } load();
   }, 'Sell');
   function prow(p, reload) {
@@ -241,7 +241,7 @@
   function shopForm(done) {
     const n = h('input', { class: 'input', maxlength: 40, placeholder: 'e.g. Kigali Fresh Shop' }), d = h('textarea', { class: 'input', maxlength: 500, placeholder: 'What do you sell?' }), l = h('input', { class: 'input', maxlength: 60, placeholder: 'City / district, e.g. Kigali' }), ph = h('input', { class: 'input', type: 'tel', placeholder: 'Shop phone (optional)' }); const e = h('div', { class: 'err' });
     const f = (t, x) => h('div', { class: 'field' }, h('label', {}, t), x);
-    return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Open your shop'), h('p', { class: 'muted small' }, 'Create a shop to list products, receive purchase requests and get paid by MTN MoMo or Airtel Money.'), f('Shop name', n), f('Description', d), f('Location', l), f('Phone', ph), e,
+    return h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Open your shop'), document.createDocumentFragment(), f('Shop name', n), f('Description', d), f('Location', l), f('Phone', ph), e,
       h('button', { class: 'btn primary', onclick: async () => { try { await TC.api.post('/api/market/shops', { name: n.value, description: d.value, location: l.value, phone: ph.value }); toast('Shop created'); done(); } catch (x) { e.textContent = x.message; } } }, 'Create shop'));
   }
   function shopEdit(s, done) {

@@ -31,7 +31,7 @@
     box.replaceChildren(TC.pageHead ? TC.pageHead('Get verified', { fallback: '/settings' }) : h('h2', {}, 'Get verified'), status,
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Earn it for free'), h('p', { class: 'muted small' }, 'Reach all three and your blue tick appears automatically.'), bar('Followers', s.progress.followers), bar('Posts', s.progress.posts), bar('Likes', s.progress.likes)),
       s.blocked ? h('div', { class: 'card err' }, 'Verification is not available for this account.') : h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Or subscribe'), h('p', { class: 'muted small' }, `$${s.price_usd} per month${s.price_rwf ? ' (≈ ' + TC.fmt.rwf(s.price_rwf) + ')' : ''}. ${s.note} Renew each month to keep the tick; we remind you before it ends.`),
-        s.can_pay ? pay : h('p', { class: 'notice' }, 'The subscription is not available yet: the administrator must set the exchange rate (FX_RWF_PER_USD) so the price can be charged.')));
+        s.can_pay ? pay : h('p', { class: 'notice' }, 'The subscription is not available yet.')));
   });
   // New chat: search people and open a conversation
   TC.newChat = () => {

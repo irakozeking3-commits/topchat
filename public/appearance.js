@@ -157,7 +157,7 @@
             h('div', { class: 'row' }, TC.link('/wallet', { class: 'btn primary' }, icon('wallet'), m.eligible && !app ? 'Apply in Wallet' : 'Open Wallet'))]),
         h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Top posts'), s.top.length ? s.top.map((p) => TC.link('/post/' + p.id, { class: 'conv' }, h('div', { class: 'meta' }, h('div', { class: 'nm' }, (p.body || 'Photo / video post').slice(0, 70)), h('div', { class: 'pv' }, `${p.likes} likes · ${p.comments} comments`)))) : h('p', { class: 'muted' }, 'Post something to see your top content here.')),
         h('div', { class: 'row', style: 'margin-top:14px;flex-wrap:wrap' }, TC.link('/ads', { class: 'btn' }, icon('megaphone'), 'Advertising Manager'), TC.link('/sell', { class: 'btn' }, icon('tag'), 'Seller dashboard'), TC.link('/appearance', { class: 'btn' }, icon('palette'), 'Appearance')));
-    } catch (e) { box.append(TC.empty('Could not load', e.message)); }
+    } catch (e) { box.append(TC.TC.errState('Could not load', e)); }
   });
 
   // ---------- /privacy-center ----------
@@ -179,7 +179,7 @@
         h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Hide my stories from'), list(hid.users, 'Show again', (u) => TC.api.del('/api/me/story-hidden/' + u.username)),
           h('div', { class: 'row', style: 'margin-top:8px' }, (() => { const i = h('input', { class: 'input', placeholder: 'username' }); return [i, h('button', { class: 'btn sm', onclick: async () => { try { await TC.api.post('/api/me/story-hidden', { username: i.value.trim().replace(/^@/, '') }); TC.render(); } catch (e) { err(e); } } }, 'Hide')]; })())),
         h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', { style: 'margin-top:0' }, 'Blocked accounts'), list(bl.users, 'Unblock', (u) => TC.api.del(`/api/users/${u.username}/block`))));
-    } catch (e) { box.append(TC.empty('Could not load', e.message)); }
+    } catch (e) { box.append(TC.TC.errState('Could not load', e)); }
   });
 
   // ---------- /help ----------

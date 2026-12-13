@@ -57,12 +57,37 @@
         h('button', { class: 'danger', onclick: async () => { pop.remove(); if (await TC.confirm('Delete chat?', 'This removes the chat from your inbox only. Other people keep their copy.', 'Delete', true)) doDelete(c); } }, 'Delete chat'));
       anchor.parentNode.append(pop); setTimeout(() => document.addEventListener('click', () => pop.remove(), { once: true }));
     }
+    // Call history: who called, answered / missed / declined / cancelled, how long
+    const CALL_LABEL = { answered: 'Answered', missed: 'Missed', declined: 'Declined', cancelled: 'Cancelled' };
+    const dur = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min' : s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
+    // number of missed calls you have not looked at yet (shown next to "Calls"); loaded in the background, cleared when the tab is opened
+    const loadMissed = () => TC.api.get('/api/calls/history').then((d) => { st.calls = d.calls; st.missed = st.tab === 'calls' ? 0 : d.missed || 0; if (st.tab !== 'calls') draw(); }).catch(() => {});
+    async function drawCalls() {
+      if (!st.calls) { list.replaceChildren(h('p', { class: 'muted small', style: 'padding:14px' }, 'Loading…')); try { const d = await TC.api.get('/api/calls/history'); st.calls = d.calls; } catch (e) { st.calls = []; } if (st.tab !== 'calls') return; }
+      if (st.missed) { st.missed = 0; TC.api.post('/api/calls/history/seen').catch(() => {}); tabs.querySelectorAll('.cbadge').forEach((b) => b.remove()); }
+      const q = st.q.toLowerCase(); const rows = st.calls.filter((r) => !q || (r.user.full_name || '').toLowerCase().includes(q) || r.user.username.toLowerCase().includes(q));
+      if (!rows.length) return list.replaceChildren(TC.empty('No calls yet', 'Audio and video calls you make or receive appear here.'));
+      const clearAll = h('button', { class: 'btn sm', type: 'button', onclick: () => { if (!confirm('Clear all call history?')) return; TC.api.post('/api/calls/history/clear').then(() => { st.calls = []; drawCalls(); }).catch((e) => TC.toast(e.message)); } }, 'Clear all');
+      const closeMenus = () => list.querySelectorAll('.cmenu').forEach((m) => { m.hidden = true; });
+      list.replaceChildren(h('div', { class: 'row', style: 'justify-content:flex-end;padding:6px 10px' }, clearAll), ...rows.map((r) => {
+        const bad = r.status === 'missed' || r.status === 'cancelled' && r.direction === 'incoming' || (r.status === 'declined' && r.direction === 'incoming');
+        const label = r.status === 'answered' ? (r.direction === 'outgoing' ? 'Outgoing' : 'Incoming') + ' · ' + dur(r.duration) : r.direction === 'outgoing' ? (r.status === 'missed' ? 'No answer' : r.status === 'declined' ? 'Declined by them' : 'Cancelled') : (r.status === 'cancelled' ? 'Missed' : CALL_LABEL[r.status]);
+        const menu = h('div', { class: 'card cmenu', style: 'position:absolute;right:8px;top:44px;z-index:5;padding:4px;min-width:130px', hidden: true },
+          h('button', { class: 'btn sm', type: 'button', style: 'width:100%;justify-content:flex-start;background:none;color:var(--danger,#e5484d)', onclick: (ev) => { ev.stopPropagation(); TC.api.del('/api/calls/history/' + r.id).then(() => { st.calls = st.calls.filter((x) => x.id !== r.id); drawCalls(); }).catch((e) => TC.toast(e.message)); } }, 'Delete'));
+        const dots = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'More options', onclick: (ev) => { ev.stopPropagation(); const open = menu.hidden; closeMenus(); menu.hidden = !open; } }, '⋯');
+        return h('div', { style: 'position:relative' }, h('div', { class: 'conv', style: 'cursor:default' }, avatar(r.user), h('div', { class: 'meta' }, h('div', { class: 'nm', style: bad ? 'color:var(--danger,#e5484d)' : '' }, r.user.full_name || r.user.username), h('div', { class: 'pv' }, (r.direction === 'outgoing' ? '↗ ' : '↙ ') + (r.video ? 'Video · ' : 'Audio · ') + label + ' · ' + ago(r.at))),
+          TC.calls && TC.calls.supported() && r.conversation_id ? h('button', { class: 'icon-btn', 'aria-label': 'Call back', title: 'Call back', onclick: () => { st.calls = null; TC.calls.start(r.conversation_id, r.video, r.user.full_name || r.user.username); } }, r.video ? '🎥' : '📞') : null, dots), menu);
+      }));
+      if (!list._cm) { list._cm = true; document.addEventListener('click', () => list.querySelectorAll('.cmenu').forEach((m) => { m.hidden = true; })); }
+    }
     function draw() {
       const q = st.q.toLowerCase(); const src = st.tab === 'requests' ? M.requests : M.convs;
       const convs = src.filter((c) => !q || cname(c).toLowerCase().includes(q) || (c.user && c.user.username.toLowerCase().includes(q)));
       const people = st.people.filter((u) => !allConvs().some((c) => c.user && c.user.id === u.id));
       tabs.replaceChildren(h('button', { class: 'ltab' + (st.tab === 'primary' ? ' on' : ''), role: 'tab', onclick: () => { st.tab = 'primary'; draw(); } }, 'Primary'),
+        h('button', { class: 'ltab' + (st.tab === 'calls' ? ' on' : ''), role: 'tab', onclick: () => { st.tab = 'calls'; draw(); } }, 'Calls', st.missed ? h('span', { class: 'badge cbadge' }, String(st.missed)) : null),
         h('button', { class: 'ltab' + (st.tab === 'requests' ? ' on' : ''), role: 'tab', onclick: () => { st.tab = 'requests'; draw(); } }, 'Requests', M.requestsCount ? h('span', { class: 'badge', style: 'margin-left:6px' }, M.requestsCount) : null));
+      if (st.tab === 'calls') return drawCalls();
       const out = []; if (st.tab === 'requests' && convs.length) out.push(h('p', { class: 'muted small', style: 'padding:6px 10px' }, 'People you do not follow back. They cannot see if you read their message until you accept.'));
       convs.forEach((c) => out.push(row(c)));
       if (people.length && st.tab === 'primary') out.push(h('div', { class: 'small muted', style: 'padding:10px 10px 4px' }, 'People'), ...people.map((u) => h('button', { class: 'conv', onclick: () => openWith(u.username, opts.onOpen) }, avatar(u), h('div', { class: 'meta' }, h('div', { class: 'nm' }, u.username), h('div', { class: 'pv' }, '@' + u.username)))));
@@ -72,7 +97,7 @@
     }
     const bar = h('div', { class: 'lbar' }, input, h('button', { class: 'icon-btn', 'aria-label': 'New chat', title: 'New chat', onclick: () => TC.newChat() }, icon('message')), h('button', { class: 'icon-btn', 'aria-label': 'New group', title: 'New group', onclick: newGroup }, icon('users2')));
     const el = h('div', { class: 'mlist' }, h('div', { style: 'padding:0 12px 6px' }, bar), tabs, list);
-    const api = { el, refresh: draw, st }; M.lists.add(api); draw(); return api;
+    const api = { el, refresh: draw, st, loadMissed }; M.lists.add(api); draw(); loadMissed(); return api;
   };
   async function doPin(c) { try { const r = await TC.api.post(`/api/conversations/${c.id}/pin`, { pinned: !c.pinned }); Object.assign(c, r.conversation); await loadConvs(); } catch (e) { err(e); } }
   async function doMute(c, duration) { try { const r = await TC.api.post(`/api/conversations/${c.id}/mute`, { duration }); Object.assign(c, r.conversation); badges(); refreshLists(); const w = winOf(c.id); w && paintHead(w); } catch (e) { err(e); } }
@@ -132,7 +157,7 @@
     w.listEl = h('div', { class: 'msgs', onscroll: () => { if (w.listEl.scrollTop < 40 && w.hasMore && !w.loadingOlder) loadOlder(w); } });
     w.replyEl = h('div', { class: 'replying', hidden: true });
     w.input = h('textarea', { class: 'input', rows: 1, placeholder: 'Message…', 'aria-label': 'Write a message', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(w); } },
-      oninput: () => { w.input.style.height = 'auto'; w.input.style.height = Math.min(100, w.input.scrollHeight) + 'px'; typingPing(w); w.sendBtn && w.sendBtn.classList.toggle('hidden', !w.input.value.trim()); w.micBtn && w.micBtn.classList.toggle('hidden', !!w.input.value.trim()); } });
+      oninput: (ev) => { TC.msgSound && TC.msgSound.key(ev); w.input.style.height = 'auto'; w.input.style.height = Math.min(100, w.input.scrollHeight) + 'px'; typingPing(w); w.sendBtn && w.sendBtn.classList.toggle('hidden', !w.input.value.trim()); w.micBtn && w.micBtn.classList.toggle('hidden', !!w.input.value.trim()); } });
     w.titleEl = h('div', { class: 'ch-t t' });
     w.headEl = h('div', { class: 'ch', onclick: (e) => { if (e.target.closest('button')) return; if (w.host) return; w.min = !w.min; persist(); renderWins(); if (!w.min) markRead(w); } },
       h('button', { class: 'icon-btn only-m', 'aria-label': 'Back to conversations', onclick: () => { if (w.panel) return closeWin(w); if (w.host) return M.onPageBack && M.onPageBack(w); closeWin(w); togglePanel(true); } }, icon('back')),
@@ -266,7 +291,7 @@
 
   // ---------- sending ----------
   function submit(w) {
-    const body = w.input.value.trim(); if (!body) return; w.input.value = ''; w.input.style.height = 'auto'; w.sendBtn.classList.add('hidden'); w.micBtn.classList.remove('hidden');
+    const body = w.input.value.trim(); if (!body) return; TC.msgSound && TC.msgSound.sent(); w.input.value = ''; w.input.style.height = 'auto'; w.sendBtn.classList.add('hidden'); w.micBtn.classList.remove('hidden');
     const p = { client_id: uid(), sender_id: me().id, body, reply_to_id: w.replyTo ? w.replyTo.id : null, state: 'sending' }; w.replyTo = null; w.replyEl.hidden = true; w.pending.push(p); renderMsgs(w, true); transmit(w, p);
   }
   async function transmit(w, p) {
@@ -365,6 +390,7 @@
   }
   async function onMessage(data) {
     const m = data.message; const mine = m.sender_id === me().id; const w = winOf(m.conversation_id);
+    if (!mine && !m.system && TC.msgSound) TC.msgSound.received();
     if (w && w.loaded) { addMsg(w, m); renderMsgs(w); } if (w && !mine) { delete w.typing[m.sender_id]; paintHead(w); }
     let c = convOf(m.conversation_id);
     if (!c) { await loadConvs(); c = convOf(m.conversation_id); if (!c) return; if (!mine && !m.system && !winVisible(w)) incomingToast(c, m, data.from); else if (w) markRead(w); return; }
@@ -376,7 +402,7 @@
     const es = new EventSource('/api/stream'); M.es = es; const on = (n, f) => es.addEventListener(n, (e) => f(JSON.parse(e.data)));
     es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); state.unreadNotifs = d.unread_notifications; badges(); hideBanner(); if (M.wasDown) { M.wasDown = false; loadConvs(); M.wins.forEach((w) => w.loaded && loadMsgs(w)); } });
     on('message', onMessage);
-    on('call', (d) => { if (TC.calls) TC.calls.onSignal(d).catch((e) => TC.toast(e.message)); });
+    on('call', (d) => { if (d && d.type === 'end') setTimeout(() => { M.lists.forEach((l) => { l.st.calls = null; if (l.st.tab === 'calls') l.refresh(); else if (l.loadMissed) l.loadMissed(); }); }, 600); if (TC.calls) TC.calls.onSignal(d).catch((e) => TC.toast(e.message)); });
     on('read', (d) => receipt(d.conversation_id, d.user_id, { read: d.last_read_message_id }));
     on('delivered', (d) => receipt(d.conversation_id, d.user_id, { delivered: d.last_delivered_message_id }));
     on('read-self', (d) => { const c = convOf(d.conversation_id); if (c && c.unread) { c.unread = 0; badges(); refreshLists(); } });
