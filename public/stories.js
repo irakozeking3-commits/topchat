@@ -156,6 +156,7 @@
   const SCOL = ['#ffffff', '#000000', '#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c'];
   const bgStyle = (b) => (b && b[0] === '#' ? 'background:' + b : '');
   TC.storyStudio = () => {
+    if (TC.pauseAllMedia) TC.pauseAllMedia();
     const cfg = { fmt: null, file: null, files: [], bg: 'g1', color: '#ffffff', size: 28, text: '', ovText: '', ovY: 50, music: null, muted: false, audience: 'everyone' };
     const body = h('div', {}); const m = TC.modal('New story', body); let prevAudio = null, pa = null;
     const stopPrev = () => { if (prevAudio) { prevAudio.pause(); prevAudio = null; } };
@@ -304,7 +305,7 @@
       const share = h('button', { class: 'rl-btn', 'aria-label': 'Share', onclick: () => TC.shareSheet({ title: 'Share', link: location.origin + '/post/' + p.id, onSend: (t, note) => TC.api.post(`/api/posts/${p.id}/share`, { ...t, note }) }) }, icon('send'), h('span', {}, 'Share'));
       const fbs = []; const paintF = () => fbs.forEach((b) => { b.textContent = p.author.is_following ? 'Following' : 'Follow'; b.classList.toggle('primary', !p.author.is_following); });
       const info = (cls) => { const fb = p.author.is_me || !TC.followBtn ? null : TC.followBtn(p.author, paintF); if (fb) fbs.push(fb);
-        return h('div', { class: cls }, h('div', { class: 'rl-who' }, TC.link('/u/' + p.author.username, { class: 'row' }, avatar(p.author, 'sm'), h('b', {}, p.author.username, TC.vtick(p.author))), fb), p.body ? h('p', { class: 'rl-desc' }, p.body) : null, p.views ? h('div', { class: 'rl-views small', style: 'opacity:.85' }, TC.fmt.compact(p.views) + ' views') : null); };
+        return h('div', { class: cls }, h('div', { class: 'rl-who' }, TC.link('/u/' + p.author.username, { class: 'row' }, avatar(p.author, 'sm'), h('b', {}, p.author.username, TC.vtick(p.author))), fb), p.body && TC.caption ? h('div', { class: 'rl-desc' }, TC.caption(null, p.body, { lines: 2 })) : p.body ? h('p', { class: 'rl-desc' }, p.body) : null, p.views ? h('div', { class: 'rl-views small', style: 'opacity:.85' }, TC.fmt.compact(p.views) + ' views') : null); };
       const box = h('div', { class: 'reel-box' }, v, info('rl-info'), snd);
       // Comments open in the same regular-size panel the home posts use (no page change), next to the reel; it closes by itself when the next reel comes in
       const cmtCount = h('span', {}, TC.fmt.compact(p.comments));
@@ -326,7 +327,7 @@
         const r = await TC.api.get('/api/reels?offset=' + offset);
         r.reels.filter((p) => !seenIds.has(p.id)).forEach((p) => { seenIds.add(p.id); feed.insertBefore(reel(p), sentinel); TC.adsAfter && TC.adsAfter('reels', ++reelCount, (n) => feed.insertBefore(n, sentinel), (a) => { const s = h('section', { class: 'reel adreel' }); s.append(a); return s; }); });
         if (!r.next_offset) { done = true; if (!feed.querySelector('.reel')) feed.insertBefore(h('div', { class: 'reel empty-reel' }, TC.empty('No reels yet', 'Be the first to share a short video.', h('button', { class: 'btn primary', onclick: () => TC.compose('reel') }, 'Create a reel'))), sentinel); } else offset = r.next_offset;
-      } catch (e) { feed.insertBefore(h('div', { class: 'reel' }, TC.empty('Could not load reels', e.message)), sentinel); done = true; }
+      } catch (e) { feed.insertBefore(h('div', { class: 'reel' }, TC.TC.errState('Could not load reels', e)), sentinel); done = true; }
       busy = false;
     }
     const more = new IntersectionObserver((e) => e[0].isIntersecting && load(), { rootMargin: '600px' }); feed.append(sentinel); more.observe(sentinel);

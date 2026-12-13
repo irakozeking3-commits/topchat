@@ -7,6 +7,7 @@
   const COLORS = ['#ffffff', '#111827', '#fde047', '#f472b6', '#38bdf8', '#4ade80', '#fb923c'];
 
   TC.compose = (start) => {
+    if (TC.pauseAllMedia) TC.pauseAllMedia();
     const cfg = {
       type: start || null,
       fmt: null,

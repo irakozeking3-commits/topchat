@@ -9,7 +9,19 @@ module.exports = (kit) => {
   const turnOn = () => !!(process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL);
   kit.integrations.calls = () => ({ signaling: true, stun: process.env.STUN_URLS || 'stun:stun.l.google.com:19302 (public default)', turn_configured: turnOn(), note: turnOn() ? 'TURN relay configured (untested live).' : 'No TURN server: calls work on open networks but may fail behind strict NAT/firewalls. Set TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL.' });
   const busy = (uid) => [...calls.values()].some((c) => (c.caller === uid || c.callee === uid) && c.state !== 'ended');
-  const end = (c, why, by) => { if (c.state === 'ended') return; c.state = 'ended'; clearTimeout(c.timer); for (const u of [c.caller, c.callee]) push(u, 'call', { type: 'end', id: c.id, reason: why, by: by || null }); setTimeout(() => calls.delete(c.id), 5000).unref?.(); };
+  // Call history: answered / missed (nobody picked up) / declined / cancelled (caller hung up while ringing)
+  const logCall = (c, why) => {
+    try {
+      const answered = !!c.answered_at; const status = answered ? 'answered' : why === 'declined' ? 'declined' : why === 'no_answer' ? 'missed' : 'cancelled';
+      db.prepare('INSERT INTO call_log(caller_id,callee_id,conversation_id,video,status,duration) VALUES (?,?,?,?,?,?)').run(c.caller, c.callee, c.conv, c.video ? 1 : 0, status, answered ? Math.max(0, Math.round((Date.now() - c.answered_at) / 1000)) : 0);
+    } catch (e) { /* call_log table not migrated yet: calls still work, history is skipped */ }
+  };
+  const end = (c, why, by) => { if (c.state === 'ended') return; logCall(c, why); c.state = 'ended'; clearTimeout(c.timer); for (const u of [c.caller, c.callee]) push(u, 'call', { type: 'end', id: c.id, reason: why, by: by || null }); setTimeout(() => calls.delete(c.id), 5000).unref?.(); };
+  route('GET', '/api/calls/history', (c) => {
+    let rows = [];
+    try { rows = db.prepare(`SELECT l.id, l.caller_id, l.callee_id, l.conversation_id, l.video, l.status, l.duration, l.created_at, u.id uid, u.username, u.full_name, u.avatar_url FROM call_log l JOIN users u ON u.id = CASE WHEN l.caller_id=? THEN l.callee_id ELSE l.caller_id END WHERE l.caller_id=? OR l.callee_id=? ORDER BY l.id DESC LIMIT 100`).all(c.user.id, c.user.id, c.user.id); } catch (e) { rows = []; }
+    return { calls: rows.map((r) => ({ id: r.id, direction: r.caller_id === c.user.id ? 'outgoing' : 'incoming', status: r.status, video: !!r.video, duration: r.duration, at: r.created_at, conversation_id: r.conversation_id, user: { id: r.uid, username: r.username, full_name: r.full_name, avatar_url: r.avatar_url } })) };
+  });
   route('GET', '/api/calls/config', (c) => {
     const ice = [{ urls: (process.env.STUN_URLS || 'stun:stun.l.google.com:19302').split(',').map((x) => x.trim()).filter(Boolean) }];
     if (turnOn()) ice.push({ urls: process.env.TURN_URLS.split(',').map((x) => x.trim()), username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
@@ -29,7 +41,7 @@ module.exports = (kit) => {
     return { id: call.id, state: 'ringing' };
   });
   const mine = (c) => { const k = calls.get(String(c.params.id)); if (!k || k.state === 'ended') throw notFound('Call is no longer active.'); if (k.caller !== c.user.id && k.callee !== c.user.id) throw forbidden('Not your call.'); return k; };
-  route('POST', '/api/calls/:id/accept', (c) => { const k = mine(c); if (k.callee !== c.user.id || k.state !== 'ringing') throw bad('Cannot accept.'); k.state = 'accepted'; clearTimeout(k.timer); push(k.caller, 'call', { type: 'accepted', id: k.id }); return { ok: true, video: k.video }; });
+  route('POST', '/api/calls/:id/accept', (c) => { const k = mine(c); if (k.callee !== c.user.id || k.state !== 'ringing') throw bad('Cannot accept.'); k.state = 'accepted'; k.answered_at = Date.now(); clearTimeout(k.timer); push(k.caller, 'call', { type: 'accepted', id: k.id }); return { ok: true, video: k.video }; });
   route('POST', '/api/calls/:id/decline', (c) => { const k = mine(c); end(k, k.state === 'ringing' && k.callee === c.user.id ? 'declined' : 'cancelled', c.user.id); return { ok: true }; });
   route('POST', '/api/calls/:id/end', (c) => { const k = mine(c); end(k, 'ended', c.user.id); return { ok: true }; });
   route('POST', '/api/calls/:id/signal', (c) => {

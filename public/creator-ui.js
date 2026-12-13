@@ -4,25 +4,27 @@
   // count a view the moment the post is mostly visible (server de-duplicates per viewer/day and ignores the author)
   const seen = new Set();
   TC.trackView = (post, el) => {
-    if (!('IntersectionObserver' in window) || !post || (TC.state.me && post.author && post.author.id === TC.state.me.id) || seen.has(post.id)) return; let t = 0;
-    // counted immediately, the moment the post / reel is mostly on screen (once per viewer, post and day; never your own)
-    let started = false;
-    const io = new IntersectionObserver((es) => { for (const e of es) {
-      if (e.isIntersecting && e.intersectionRatio >= 0.5 && !started) {
-        started = true;
+    if (!('IntersectionObserver' in window) || !post) return;
+    // Like YouTube: a view is counted every time the post / reel comes on screen (more than half visible) and every time its video plays again
+    // (loop / replay). The same person can give many views. At least 5 seconds apart for the same post.
+    let inView = false; let lastSent = 0;
+    const send = () => { const n = Date.now(); if (n - lastSent < 5000) return; lastSent = n;
         TC.api.post(`/api/posts/${post.id}/view`, { phase: 'start' }).then((r) => {
-          seen.add(post.id); io.disconnect();
           if (r && r.counted) { post.views = (post.views || 0) + 1; const txt = TC.fmt.num(post.views) + ' view' + (post.views === 1 ? '' : 's');
             const v = el.querySelector('.post-views'); if (v) { v.style.display = ''; v.textContent = txt; }
             el.querySelectorAll('.rl-views').forEach((x) => { x.textContent = TC.fmt.compact(post.views) + ' views'; }); }
-        }).catch(() => { started = false; });
-      } } }, { threshold: [0.5] }); io.observe(el);
+        }).catch(() => { lastSent = 0; }); };
+    const io = new IntersectionObserver((es) => { for (const e of es) {
+      const on = e.isIntersecting && e.intersectionRatio >= 0.5;
+      if (on && !inView) send(); inView = on; } }, { threshold: [0, 0.5] }); io.observe(el);
+    const vid = el.querySelector && el.querySelector('video');
+    if (vid) { let last = 0; vid.addEventListener('timeupdate', () => { if (inView && last > 1 && vid.currentTime < last - 1 && vid.currentTime < 1) send(); last = vid.currentTime; }); vid.addEventListener('ended', () => { if (inView) setTimeout(send, 0); }); }
   };
   const badge = (it) => h('span', { class: 'cc-badge cc-' + it.status }, it.label);
   const disputeModal = (it, done) => {
     const reason = h('textarea', { class: 'input', rows: 5, placeholder: 'Optional: tell us why you think the flag is wrong.', maxlength: 2000 }); const err = h('div', { class: 'err' });
     const btn = h('button', { class: 'btn primary', style: 'width:100%;margin-top:10px' }, 'Re-check now');
-    const m = TC.modal('Re-check copyright flag', h('div', {}, h('p', { class: 'muted small' }, it.match_title ? `Automated match: “${it.match_title}”${it.match_artist ? ' by ' + it.match_artist : ''}. A match is an indicator, not a final legal finding.` : 'This post matches content that was uploaded earlier on Tokpat.'), reason, err, h('p', { class: 'muted small' }, 'The check is automatic. If the earlier upload it matched is still on Tokpat, the flag stays, because the earliest upload is the original.'), btn));
+    const m = TC.modal('Re-check copyright flag', h('div', {}, h('p', { class: 'muted small' }, it.match_title ? `Automated match: “${it.match_title}”${it.match_artist ? ' by ' + it.match_artist : ''}. A match is an indicator, not a final legal finding.` : 'This post matches content that was uploaded earlier on Tokpat.'), reason, err, document.createDocumentFragment(), btn));
     btn.onclick = () => TC.withBusy(btn, async () => { err.textContent = ''; try { const r = await TC.api.post(`/api/creator/posts/${it.id}/dispute`, { reason: reason.value }); m.close(); TC.toast(r.outcome === 'cleared' ? 'Re-checked: the flag was lifted' : 'Re-checked: it still matches earlier content'); done(); } catch (e) { err.textContent = e.message; } }, 'Sending…');
   };
   const historyModal = async (it) => { const r = await TC.api.get(`/api/creator/posts/${it.id}/history`); TC.modal('Decision history', h('div', {}, ...(r.events.length ? r.events.map((e) => h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, e.action.replace(/_/g, ' ')), h('span', { class: 'muted small' }, ' · ' + e.actor_kind + ' · ' + new Date(e.created_at * 1000).toLocaleString()), h('div', { class: 'small' }, (e.from_status ? e.from_status + ' → ' : '') + e.to_status), e.note ? h('div', { class: 'muted small' }, e.note) : null)) : [h('p', { class: 'muted' }, 'No decisions yet.')]))); };
@@ -56,7 +58,7 @@
           h('div', { class: 'statgrid' }, stat('Followers', num(t.followers)), stat('New followers', '+' + num(t.new_followers)), stat('Views', num(t.views)), stat('Likes', num(t.likes)), stat('Comments', num(t.comments)), stat('Posts', num(t.posts)), stat('Engagement rate', t.engagement_rate + '%'), stat('Views, all time', num(t.post_views_all_time))),
           spark(r.series.views, 'Views per day'), spark(r.series.likes, 'Likes per day'), spark(r.series.followers, 'New followers per day'),
           h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Ad earnings'), e.monetized ? h('p', {}, `Earned in this period: ${TC.fmt.rwf(e.earned_rwf)}. Wallet: ${TC.fmt.rwf(e.wallet_rwf)}. `, TC.link('/wallet', {}, 'Open wallet')) : h('p', { class: 'muted' }, 'Only monetized accounts share in ad revenue. ', TC.link('/wallet', {}, 'See how to apply')),
-            h('p', { class: 'muted small' }, 'Your share is calculated every day from the valid views your copyright-cleared posts received. Video views count after 5 seconds.')),
+            document.createDocumentFragment()),
           h('h3', {}, 'Top content'), ...(r.top.length ? r.top.map((p) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'flex-wrap:wrap;gap:12px' }, h('div', { class: 'grow', style: 'min-width:0' }, TC.link('/post/' + p.id, {}, h('b', {}, (p.body || (p.is_reel ? 'Reel' : p.media_kind || 'Post')).slice(0, 70))), h('div', { class: 'muted small' }, new Date(p.created_at * 1000).toLocaleDateString())),
             h('div', { class: 'cc-nums small' }, h('span', {}, 'Views ', h('b', {}, num(p.views))), h('span', {}, 'Likes ', h('b', {}, num(p.likes))), h('span', {}, 'Comments ', h('b', {}, num(p.comments))), h('span', {}, 'Saves ', h('b', {}, num(p.saves))), h('span', {}, 'Reposts ', h('b', {}, num(p.reposts))))))) : [TC.empty('No posts yet', 'Post something to see how it performs.')]));
       } catch (x) { box.replaceChildren(TC.pageHead('Analytics', { fallback: '/creator' }), TC.empty('Could not load', x.message, h('button', { class: 'btn', onclick: load }, 'Try again'))); }

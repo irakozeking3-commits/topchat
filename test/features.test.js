@@ -190,10 +190,10 @@ test('wallet & monetization: eligibility enforced, admin approves, tips credited
   const c = await signup('creator'); const fan = await signup('fan1'); assert.equal((await c.post('/api/monetization/apply')).status, 400, 'not eligible (needs 5k followers / 10k likes)');
   assert.equal((await c.get('/api/monetization')).data.min_followers, 5000); assert.equal((await c.get('/api/monetization')).data.min_likes, 10000);
   db.prepare("INSERT INTO platform_settings(key,value) VALUES ('monetization_min_followers','1') ON CONFLICT(key) DO UPDATE SET value='1'").run(); db.prepare("INSERT INTO platform_settings(key,value) VALUES ('monetization_min_likes','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();
-  await fan.post('/api/users/creator/follow'); assert.equal((await c.post('/api/monetization/apply')).status, 200);
-  assert.equal((await fan.post('/api/tips', { username: 'creator', amount: 1000 })).status, 400, 'not approved yet');
+  await fan.post('/api/users/creator/follow'); assert.equal((await fan.post('/api/tips', { username: 'creator', amount: 1000 })).status, 400, 'not approved yet');
   const WD = (o) => ({ method: 'mtn_momo', details: { phone: '0788123456' }, password: 'password123', ...o }); assert.equal((await c.post('/api/wallet/withdraw', WD({ amount: 5000 }))).status, 403);
-  const ad = await adminLogin(); assert.equal((await ad.post(`/api/tc/monetization/${c.id}`, { action: 'approve' })).status, 200);
+  const ap = await c.post('/api/monetization/apply'); assert.equal(ap.status, 200); assert.equal(ap.data.application.status, 'approved', 'approved automatically once the requirements are met, no administrator step');
+  const ad = await adminLogin();
   const tip = await fan.post('/api/tips', { username: 'creator', amount: 6000, message: 'wow' }); assert.equal(tip.status, 200);
   const { id } = await pay(fan, 'tip', tip.data.tip.id, 'mtn', '0788123456', 'SUCCESSFUL'); assert.equal((await settle(fan, id)).status, 'success');
   assert.equal((await c.get('/api/wallet')).data.balance_rwf, 6000);
@@ -360,13 +360,13 @@ test('web push: VAPID + RFC 8291 encryption round trip, subscribe, message and n
 
 test('currency: list, per-user choice persisted, rates table consistent with RWF base', async () => {
   const a = await signup('cur_a'); const g = await new (a.constructor)().get('/api/currency');
-  assert.equal(g.status, 200); assert.equal(g.data.base, 'RWF'); assert.equal(g.data.mine, 'RWF');
+  assert.equal(g.status, 200); assert.equal(g.data.base, 'RWF'); assert.equal(g.data.mine, 'USD', 'USD unless the person chose another currency');
   const codes = g.data.currencies.map((c) => c.code); for (const c of ['RWF', 'USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'NGN', 'ZAR', 'INR', 'CNY', 'JPY', 'AED', 'BRL', 'CAD']) assert.ok(codes.includes(c), c);
   assert.ok(codes.length >= 40, 'many popular currencies'); assert.equal(g.data.currencies.find((c) => c.code === 'RWF').per_rwf, 1);
   const usd = g.data.currencies.find((c) => c.code === 'USD'); assert.ok(usd.per_rwf > 0 && usd.per_rwf < 0.01, 'USD per RWF is a small positive number');
   assert.equal((await a.req('PUT', '/api/me/currency', { currency: 'XXX' })).status, 400, 'unknown currency rejected');
   const p = await a.req('PUT', '/api/me/currency', { currency: 'kes' }); assert.equal(p.status, 200, JSON.stringify(p.data)); assert.equal(p.data.mine, 'KES');
   assert.equal((await a.get('/api/currency')).data.mine, 'KES', 'choice is stored on the account');
-  const b = await signup('cur_b'); assert.equal((await b.get('/api/currency')).data.mine, 'RWF', 'other accounts are unaffected');
+  const b = await signup('cur_b'); assert.equal((await b.get('/api/currency')).data.mine, 'USD', 'other accounts are unaffected');
   assert.equal((await new (a.constructor)().req('PUT', '/api/me/currency', { currency: 'USD' })).status, 401, 'sign-in required to save');
 });

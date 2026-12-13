@@ -523,3 +523,5 @@ body:has(.auth-lang) #lang-fab{display:none}
 .sv-adcard>.biz-ad[data-ph=stories] .pmedia{flex:1 1 auto;min-height:0;aspect-ratio:auto;max-height:none;width:100%;margin-top:6px}
 .sv-card:has(.sv-ad) .sv-nav{z-index:22}
 .adreel{padding:0}
+
+.rl-info .cap-more{color:rgba(255,255,255,.85);font-weight:600;font-size:13px}.rl-info .cap-t{margin-top:6px}
